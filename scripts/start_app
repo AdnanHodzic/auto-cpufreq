@@ -1,18 +1,11 @@
 #!/usr/bin/sh
 
-# load python virtual environment
-venv_dir=/opt/auto-cpufreq/current/venv
-. "$venv_dir/bin/activate"
-python_command="$venv_dir/bin/auto-cpufreq-gtk"
-
-# if [ "$XDG_SESSION_TYPE" = "wayland" ] ; then
-#     # necessary for running on wayland
-#     xhost +SI:localuser:root
-#     pkexec $python_command
-#     xhost -SI:localuser:root
-#     xhost
-# else
-#     pkexec $python_command
-# fi
-
-$python_command
+# Use the same isolated source environment as the terminal launcher.
+release_dir="$(readlink -f /opt/auto-cpufreq/current)" || exit 1
+[ "$(dirname "$release_dir")" = /opt/auto-cpufreq/releases ] || exit 1
+venv_dir="$release_dir/venv"
+if [ ! -x "$venv_dir/bin/python" ] || [ ! -x "$venv_dir/bin/auto-cpufreq-gtk" ]; then
+    echo "auto-cpufreq GTK: source environment unavailable; run sudo auto-cpufreq --update to repair it." >&2
+    exit 1
+fi
+exec "$venv_dir/bin/python" -I "$venv_dir/bin/auto-cpufreq-gtk" "$@"

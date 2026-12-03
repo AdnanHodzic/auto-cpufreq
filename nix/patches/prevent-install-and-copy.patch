@@ -25,10 +25,10 @@ diff --git a/auto_cpufreq/core.py b/auto_cpufreq/core.py
  
  def footer(l=79): print("\n" + "-" * l + "\n")
  
-@@ -386,68 +379,10 @@
-     footer()
- 
+@@ -495,70 +488,8 @@
  def deploy_daemon():
+-    if is_source_installation():
+-        return _source_daemon_operation(install=True)
 -    print("\n" + "-" * 21 + " Deploying auto-cpufreq as a daemon " + "-" * 22 + "\n")
 -
 -    cpufreqctl() # deploy cpufreqctl script func call
@@ -58,6 +58,8 @@ diff --git a/auto_cpufreq/core.py b/auto_cpufreq/core.py
 +    return 0
  
  def remove_daemon():
+-    if is_source_installation():
+-        return _source_daemon_operation(install=False)
 -    # check if auto-cpufreq is installed
 -    if not os.path.exists("/usr/local/bin/auto-cpufreq-remove"):
 -        print("\nauto-cpufreq daemon is not installed.\n")
