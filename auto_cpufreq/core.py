@@ -827,8 +827,14 @@ def set_platform_profile(conf, profile):
     )
 
 def set_energy_perf_bias(conf, profile):
-    if Path("/sys/devices/system/cpu/intel_pstate").exists() is False:
+    if (CPU_SYSFS_ROOT / "intel_pstate").exists() is False:
         print('Not setting EPB (not supported by system)')
+        return
+    if intel_pstate_active() and (
+        HWP_DYNAMIC_BOOST_PATH.exists()
+        or any(CPU_SYSFS_ROOT.glob("cpu[0-9]*/cpufreq/energy_performance_preference"))
+    ):
+        print('Not setting EPB (superseded by EPP when intel_pstate is active)')
         return
     epb = "balance_performance" if profile == "charger" else "balance_power"
     if conf.has_option(profile, "energy_perf_bias"):
