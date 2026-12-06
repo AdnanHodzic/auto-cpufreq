@@ -1,4 +1,5 @@
 import gi
+
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
@@ -12,6 +13,7 @@ from threading import Thread
 from auto_cpufreq.config.config import config
 from auto_cpufreq.gui.diagnostics import diagnostics
 from auto_cpufreq.gui.desktop import open_containing_folder
+
 # Keep existing import path for downstream consumers while the implementation
 # lives next to the other view-specific GTK code.
 from auto_cpufreq.gui.monitor_view import MonitorModeView
@@ -20,18 +22,21 @@ from auto_cpufreq.globals import GITHUB, IS_INSTALLED_WITH_AUR, IS_INSTALLED_WIT
 from auto_cpufreq.power_helper import bluetoothctl_exists
 
 
-
 def get_version():
     # snap package
-    if IS_INSTALLED_WITH_SNAP: return getoutput(r"echo \(Snap\) $SNAP_VERSION")
+    if IS_INSTALLED_WITH_SNAP:
+        return getoutput(r"echo \(Snap\) $SNAP_VERSION")
     # aur package
-    elif IS_INSTALLED_WITH_AUR: return getoutput("pacman -Qi auto-cpufreq | grep Version")
+    elif IS_INSTALLED_WITH_AUR:
+        return getoutput("pacman -Qi auto-cpufreq | grep Version")
     else:
         # source code (auto-cpufreq-installer)
-        try: return get_formatted_version()
+        try:
+            return get_formatted_version()
         except Exception as e:
             print(repr(e))
             pass
+
 
 def get_bluetooth_boot_status():
     if not bluetoothctl_exists:
@@ -55,6 +60,7 @@ def get_bluetooth_boot_status():
             return "on"
     except Exception:
         return None
+
 
 def _run_privileged_async(arguments, callback):
     def worker():
@@ -93,10 +99,7 @@ def _privileged_command_error(result, error):
         return "Authorization failed"
 
     stderr = (result.stderr or "").strip()
-    return stderr or (
-        f"Command failed with exit status "
-        f"{result.returncode}"
-    )
+    return stderr or (f"Command failed with exit status {result.returncode}")
 
 
 def _request_status_refresh(widget):
@@ -117,11 +120,7 @@ def _run_power_state_command(
     begin = getattr(parent, "begin_power_state_apply", None)
     finish = getattr(parent, "finish_power_state_apply", None)
 
-    tracked = (
-        callable(begin)
-        and callable(finish)
-        and begin(state_key)
-    )
+    tracked = callable(begin) and callable(finish) and begin(state_key)
 
     def complete(result, error):
         # The command may finish after the window has been destroyed.
@@ -150,10 +149,14 @@ class RadioButtonView(Gtk.Box):
         self.default = Gtk.RadioButton.new_with_label_from_widget(None, "Default")
         self.default.connect("toggled", self.on_button_toggled, "reset")
         self.default.set_halign(Gtk.Align.END)
-        self.powersave = Gtk.RadioButton.new_with_label_from_widget(self.default, "Powersave")
+        self.powersave = Gtk.RadioButton.new_with_label_from_widget(
+            self.default, "Powersave"
+        )
         self.powersave.connect("toggled", self.on_button_toggled, "powersave")
         self.powersave.set_halign(Gtk.Align.END)
-        self.performance = Gtk.RadioButton.new_with_label_from_widget(self.default, "Performance")
+        self.performance = Gtk.RadioButton.new_with_label_from_widget(
+            self.default, "Performance"
+        )
         self.performance.connect("toggled", self.on_button_toggled, "performance")
         self.performance.set_halign(Gtk.Align.END)
 
@@ -195,12 +198,16 @@ class RadioButtonView(Gtk.Box):
     def set_selected(self):
         override = get_override()
         match override:
-            case "powersave": self.powersave.set_active(True)
-            case "performance": self.performance.set_active(True)
+            case "powersave":
+                self.powersave.set_active(True)
+            case "performance":
+                self.performance.set_active(True)
             case "default":
                 # because this is the default button, it does not trigger the callback when set by the app
                 self.default.set_active(True)
-                if self.set_by_app: self.set_by_app = False
+                if self.set_by_app:
+                    self.set_by_app = False
+
 
 class CPUTurboOverride(Gtk.Box):
     def __init__(self):
@@ -211,10 +218,10 @@ class CPUTurboOverride(Gtk.Box):
         self.label = Gtk.Label("CPU Turbo Override", name="bold")
 
         self.auto = Gtk.RadioButton.new_with_label_from_widget(None, "Auto")
-        self.auto.connect("toggled", self.on_button_toggled,  "auto")
+        self.auto.connect("toggled", self.on_button_toggled, "auto")
         self.auto.set_halign(Gtk.Align.END)
         self.never = Gtk.RadioButton.new_with_label_from_widget(self.auto, "Never")
-        self.never.connect("toggled", self.on_button_toggled,  "never")
+        self.never.connect("toggled", self.on_button_toggled, "never")
         self.never.set_halign(Gtk.Align.END)
         self.always = Gtk.RadioButton.new_with_label_from_widget(self.auto, "Always")
         self.always.connect("toggled", self.on_button_toggled, "always")
@@ -257,12 +264,16 @@ class CPUTurboOverride(Gtk.Box):
     def set_selected(self):
         override = get_turbo_override()
         match override:
-            case "never": self.never.set_active(True)
-            case "always": self.always.set_active(True)
+            case "never":
+                self.never.set_active(True)
+            case "always":
+                self.always.set_active(True)
             case "auto":
                 # because this is the default button, it does not trigger the callback when set by the app
                 self.auto.set_active(True)
-                if self.set_by_app: self.set_by_app = False
+                if self.set_by_app:
+                    self.set_by_app = False
+
 
 class BluetoothBootControl(Gtk.Box):
     def __init__(self, show_advanced_button=True):
@@ -318,11 +329,7 @@ class BluetoothBootControl(Gtk.Box):
             self.set_by_app = False
             return
 
-        option = (
-            "--bluetooth_boot_on"
-            if action == "on"
-            else "--bluetooth_boot_off"
-        )
+        option = "--bluetooth_boot_on" if action == "on" else "--bluetooth_boot_off"
 
         self.set_sensitive(False)
         self.advanced_btn.set_sensitive(False)
@@ -331,7 +338,8 @@ class BluetoothBootControl(Gtk.Box):
             [option],
             lambda result, error: (
                 self._finish_command(result, error)
-                if not getattr(parent, "destroyed", False) else False
+                if not getattr(parent, "destroyed", False)
+                else False
             ),
         )
 
@@ -348,18 +356,23 @@ class BluetoothBootControl(Gtk.Box):
     def set_selected(self):
         status = get_bluetooth_boot_status()
         match status:
-            case "off": self.off_btn.set_active(True)
+            case "off":
+                self.off_btn.set_active(True)
             case "on" | _:
                 # because this is the default button, it does not trigger the callback when set by the app
                 self.on_btn.set_active(True)
-                if self.set_by_app: self.set_by_app = False
+                if self.set_by_app:
+                    self.set_by_app = False
+
 
 class DropDownMenu(Gtk.MenuButton):
     def __init__(self, parent):
         super().__init__()
         self.set_halign(Gtk.Align.END)
         self.set_valign(Gtk.Align.START)
-        self.image = Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
+        self.image = Gtk.Image.new_from_icon_name(
+            "open-menu-symbolic", Gtk.IconSize.LARGE_TOOLBAR
+        )
         self.add(self.image)
         self.menu = self.build_menu(parent)
         self.set_popup(self.menu)
@@ -410,7 +423,6 @@ class DropDownMenu(Gtk.MenuButton):
             dialog.connect("response", lambda widget, _response: widget.destroy())
             dialog.show_all()
 
-
     def _show_debug_log_location(self, _item, parent):
         log_path = diagnostics.log_path
         logging_enabled = diagnostics.enabled
@@ -418,9 +430,7 @@ class DropDownMenu(Gtk.MenuButton):
             if logging_enabled:
                 status = "Log file unavailable. Check for logging errors."
             else:
-                status = (
-                    "No log file yet. Enable debug logging to create one."
-                )
+                status = "No log file yet. Enable debug logging to create one."
         elif logging_enabled:
             status = "Debug logging is enabled."
         else:
@@ -443,9 +453,7 @@ class DropDownMenu(Gtk.MenuButton):
         dialog.add_button("Open folder", Gtk.ResponseType.YES)
         response = dialog.run()
         if response == Gtk.ResponseType.APPLY:
-            dialog.get_clipboard(Gdk.SELECTION_CLIPBOARD).set_text(
-                str(log_path), -1
-            )
+            dialog.get_clipboard(Gdk.SELECTION_CLIPBOARD).set_text(str(log_path), -1)
         dialog.destroy()
         if response == Gtk.ResponseType.YES:
             if logging_enabled:
@@ -501,8 +509,7 @@ class DropDownMenu(Gtk.MenuButton):
                 text="Daemon successfully removed",
             )
             dialog.format_secondary_text(
-                "The app will now close. "
-                "Please reopen to apply changes"
+                "The app will now close. Please reopen to apply changes"
             )
             dialog.run()
             dialog.destroy()
@@ -515,13 +522,12 @@ class DropDownMenu(Gtk.MenuButton):
                 buttons=Gtk.ButtonsType.OK,
                 text="Daemon removal failed",
             )
-            dialog.format_secondary_text(
-                f"The following error occurred:\n{e}"
-            )
+            dialog.format_secondary_text(f"The following error occurred:\n{e}")
             dialog.run()
             dialog.destroy()
 
         return False
+
 
 class AboutDialog(Gtk.Dialog):
     def __init__(self, parent):
@@ -535,17 +541,16 @@ class AboutDialog(Gtk.Dialog):
         if not isfile(icon_file):
             icon_file = "/usr/local/share/auto-cpufreq/images/icon.png"
         img_buffer = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-            filename=icon_file,
-            width=150,
-            height=150,
-            preserve_aspect_ratio=True
+            filename=icon_file, width=150, height=150, preserve_aspect_ratio=True
         )
         self.image = Gtk.Image.new_from_pixbuf(img_buffer)
         self.title = Gtk.Label(label="auto-cpufreq", name="bold")
         self.version = Gtk.Label(label=app_version)
         self.python = Gtk.Label(label=f"Python {python_version()}")
         self.github = Gtk.Label(label=GITHUB)
-        self.license = Gtk.Label(label="Licensed under GNU GPL v3 or later", name="small")
+        self.license = Gtk.Label(
+            label="Licensed under GNU GPL v3 or later", name="small"
+        )
         self.love = Gtk.Label(label="Made with <3", name="small")
 
         self.box.pack_start(self.image, False, False, 0)
@@ -556,6 +561,7 @@ class AboutDialog(Gtk.Dialog):
         self.box.pack_start(self.license, False, False, 0)
         self.box.pack_start(self.love, False, False, 0)
         self.show_all()
+
 
 class UpdateDialog(Gtk.Dialog):
     def __init__(self, parent, current_version: str, latest_version: str):
@@ -573,6 +579,7 @@ class UpdateDialog(Gtk.Dialog):
 
         self.show_all()
 
+
 class ConfirmDialog(Gtk.Dialog):
     def __init__(self, parent, message: str):
         super().__init__(title="Confirmation", transient_for=parent)
@@ -588,12 +595,21 @@ class ConfirmDialog(Gtk.Dialog):
 
 class DaemonNotRunningView(Gtk.Box):
     def __init__(self, parent):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        super().__init__(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=10,
+            halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
+        )
 
         self.label = Gtk.Label(label="auto-cpufreq daemon is not running")
-        self.sublabel = Gtk.Label(label="Install the daemon for permanent optimization, or use Monitor mode to preview")
+        self.sublabel = Gtk.Label(
+            label="Install the daemon for permanent optimization, or use Monitor mode to preview"
+        )
 
-        self.button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, halign=Gtk.Align.CENTER)
+        self.button_box = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=10, halign=Gtk.Align.CENTER
+        )
         self.install_button = Gtk.Button.new_with_label("Install Daemon")
         self.monitor_button = Gtk.Button.new_with_label("Monitor Mode")
 
@@ -607,13 +623,9 @@ class DaemonNotRunningView(Gtk.Box):
         self.pack_start(self.sublabel, False, False, 0)
         self.pack_start(self.button_box, False, False, 0)
 
-        self.debug_logging_button = Gtk.CheckButton(
-            label="Enable debug logging"
-        )
+        self.debug_logging_button = Gtk.CheckButton(label="Enable debug logging")
         self.debug_logging_button.set_active(diagnostics.enabled)
-        self.debug_logging_button.connect(
-            "toggled", self._toggle_debug_logging, parent
-        )
+        self.debug_logging_button.connect("toggled", self._toggle_debug_logging, parent)
         self.pack_start(self.debug_logging_button, False, False, 0)
 
     def _toggle_debug_logging(self, button, parent):
@@ -645,7 +657,8 @@ class DaemonNotRunningView(Gtk.Box):
             ["--install"],
             lambda result, error: (
                 self._finish_install(parent, result, error)
-                if not getattr(parent, "destroyed", False) else False
+                if not getattr(parent, "destroyed", False)
+                else False
             ),
         )
 
@@ -667,8 +680,7 @@ class DaemonNotRunningView(Gtk.Box):
                 text="Daemon successfully installed",
             )
             dialog.format_secondary_text(
-                "The app will now close. "
-                "Please reopen to apply changes"
+                "The app will now close. Please reopen to apply changes"
             )
             dialog.run()
             dialog.destroy()
@@ -681,9 +693,7 @@ class DaemonNotRunningView(Gtk.Box):
                 buttons=Gtk.ButtonsType.OK,
                 text="Daemon install failed",
             )
-            dialog.format_secondary_text(
-                f"The following error occurred:\n{e}"
-            )
+            dialog.format_secondary_text(f"The following error occurred:\n{e}")
             dialog.run()
             dialog.destroy()
 

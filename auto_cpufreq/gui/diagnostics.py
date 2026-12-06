@@ -1,4 +1,5 @@
 """GTK-only diagnostic adapter over the shared process logging engine."""
+
 import json
 import os
 import sys
@@ -26,8 +27,7 @@ class GuiDiagnostics(SessionDiagnostics):
     def __init__(self):
         super().__init__(component="gtk")
         self.settings_path = (
-            _xdg_path("XDG_CONFIG_HOME", ".config") /
-            "auto-cpufreq" / "gtk-debug.json"
+            _xdg_path("XDG_CONFIG_HOME", ".config") / "auto-cpufreq" / "gtk-debug.json"
         )
         self._glib = None
         self._heartbeat_id = None
@@ -154,7 +154,10 @@ class GuiDiagnostics(SessionDiagnostics):
         for kind, (count, total, maximum) in summary.items():
             self.info(
                 "%s: %d calls, mean=%.3fs max=%.3fs",
-                kind, count, total / count, maximum,
+                kind,
+                count,
+                total / count,
+                maximum,
             )
 
     def record_duration(self, kind, duration, slow_after=2.0):
@@ -162,9 +165,7 @@ class GuiDiagnostics(SessionDiagnostics):
             return
         with self._lock:
             count, total, maximum = self._summary.get(kind, (0, 0.0, 0.0))
-            self._summary[kind] = (
-                count + 1, total + duration, max(maximum, duration)
-            )
+            self._summary[kind] = (count + 1, total + duration, max(maximum, duration))
         if duration > slow_after:
             self.warning("Slow %s: %.3fs", kind, duration)
 
@@ -179,12 +180,13 @@ class GuiDiagnostics(SessionDiagnostics):
         self._flush_summary(force=True)
         frame = sys._current_frames().get(self._main_thread_id)
         stack = (
-            "".join(traceback.format_stack(frame, limit=24))
-            if frame else "unavailable"
+            "".join(traceback.format_stack(frame, limit=24)) if frame else "unavailable"
         )
         self.warning(
             "GTK main loop unresponsive for at least %.1f seconds; "
-            "main thread stack:\n%s", delay, stack,
+            "main thread stack:\n%s",
+            delay,
+            stack,
         )
 
     def _watchdog(self, stop):
@@ -192,10 +194,7 @@ class GuiDiagnostics(SessionDiagnostics):
             self._check_stall()
 
     def _activate(self):
-        if (
-            self._watchdog_thread is not None
-            and self._watchdog_thread.is_alive()
-        ):
+        if self._watchdog_thread is not None and self._watchdog_thread.is_alive():
             # A rapid off/on UI toggle can race with the cooperative
             # watchdog stop. Allow a bounded hand-off, without starting a
             # second watchdog or blocking GTK indefinitely.
@@ -216,7 +215,9 @@ class GuiDiagnostics(SessionDiagnostics):
             self._start_heartbeat()
             stop = Event()
             worker = Thread(
-                target=self._watchdog, args=(stop,), daemon=True,
+                target=self._watchdog,
+                args=(stop,),
+                daemon=True,
                 name="gui-debug-watchdog",
             )
             worker.start()

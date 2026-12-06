@@ -4,6 +4,7 @@ Measures CPU time in /proc using CLOCK_TICKS and wall elapsed time.
 100% means approximately one logical CPU, not 100% of the entire host.
 No privileged access, GUI toolkit, psutil or energy-policy dependencies.
 """
+
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -40,9 +41,7 @@ class Snapshot:
 def read_snapshot(pid=None, proc_root=Path("/proc"), clock=time.monotonic):
     pid = os.getpid() if pid is None else pid
     root = Path(proc_root) / str(pid)
-    ticks, starttime = parse_task_stat(
-        (root / "stat").read_text(encoding="ascii")
-    )
+    ticks, starttime = parse_task_stat((root / "stat").read_text(encoding="ascii"))
     tasks = {}
     try:
         for task in (root / "task").iterdir():
@@ -79,8 +78,13 @@ def read_snapshot(pid=None, proc_root=Path("/proc"), clock=time.monotonic):
         pass
 
     return Snapshot(
-        monotonic=clock(), ticks=ticks, starttime=starttime,
-        task_ticks=tasks, rss_mib=rss, threads=thread_count, fds=fds,
+        monotonic=clock(),
+        ticks=ticks,
+        starttime=starttime,
+        task_ticks=tasks,
+        rss_mib=rss,
+        threads=thread_count,
+        fds=fds,
     )
 
 
@@ -130,8 +134,12 @@ class ProcessHealthSampler:
     """
 
     def __init__(
-        self, log, read=read_snapshot, interval=SAMPLE_SECONDS,
-        high_threshold=HIGH_CPU_PERCENT, consecutive=HIGH_CPU_SAMPLES,
+        self,
+        log,
+        read=read_snapshot,
+        interval=SAMPLE_SECONDS,
+        high_threshold=HIGH_CPU_PERCENT,
+        consecutive=HIGH_CPU_SAMPLES,
         summary_interval=SUMMARY_SECONDS,
     ):
         self.log = log
@@ -176,7 +184,9 @@ class ProcessHealthSampler:
                 stack = "".join(traceback.format_stack(frame, limit=16))
                 self.log.warning(
                     "High CPU Python thread stack: tid=%d name=%s\\n%s",
-                    tid, thread.name, stack,
+                    tid,
+                    thread.name,
+                    stack,
                 )
             return
 
@@ -204,9 +214,13 @@ class ProcessHealthSampler:
                     "Sustained process CPU: %.1f%% of one core, samples=%d, "
                     "hottest_tid=%s hottest_thread=%.1f%%, rss_mib=%s "
                     "threads=%s fds=%s",
-                    health.cpu_percent, self._above, health.hottest_tid,
-                    health.hottest_thread_percent, health.rss_mib,
-                    health.threads, health.fds,
+                    health.cpu_percent,
+                    self._above,
+                    health.hottest_tid,
+                    health.hottest_thread_percent,
+                    health.rss_mib,
+                    health.threads,
+                    health.fds,
                 )
                 self._log_hot_python_thread(health.hottest_tid)
         else:
@@ -218,14 +232,18 @@ class ProcessHealthSampler:
                 )
                 self._in_episode = False
         if (
-            current.monotonic - self._last_summary
-            >= self.summary_interval and self._samples
+            current.monotonic - self._last_summary >= self.summary_interval
+            and self._samples
         ):
             self.log.info(
                 "Process health: %d samples, mean_cpu=%.1f%% one core, "
                 "max_cpu=%.1f%% one core, rss_mib=%s threads=%s fds=%s",
-                self._samples, self._sum_cpu / self._samples,
-                self._max_cpu, health.rss_mib, health.threads, health.fds,
+                self._samples,
+                self._sum_cpu / self._samples,
+                self._max_cpu,
+                health.rss_mib,
+                health.threads,
+                health.fds,
             )
             self._last_summary = current.monotonic
             self._samples = 0
@@ -262,7 +280,8 @@ class ProcessHealthSampler:
                 ):
                     self.log.warning(
                         "Process health sampling unavailable (%d failures): %s",
-                        self._read_errors, error,
+                        self._read_errors,
+                        error,
                     )
                     self._last_read_error_log = now
                 self._interrupt_observation()
@@ -278,8 +297,8 @@ class ProcessHealthSampler:
                     )
                 if self._fatal_errors >= 3:
                     self.log.warning(
-                        "Process health sampler stopped after %d unexpected "
-                        "failures", self._fatal_errors,
+                        "Process health sampler stopped after %d unexpected failures",
+                        self._fatal_errors,
                     )
                     return
                 self._interrupt_observation()
@@ -294,14 +313,14 @@ class ProcessHealthSampler:
         with self._lifecycle_lock:
             if self._worker is not None and self._worker.is_alive():
                 if self._stop is not None and self._stop.is_set():
-                    raise OSError(
-                        "Previous process-health sampler is still stopping"
-                    )
+                    raise OSError("Previous process-health sampler is still stopping")
                 return
             stop = Event()
             worker = Thread(
-                target=self._run, args=(stop,),
-                daemon=True, name="process-health-debug",
+                target=self._run,
+                args=(stop,),
+                daemon=True,
+                name="process-health-debug",
             )
             # New sampling session must not use the previous session's
             # deltas, counters or alert state.

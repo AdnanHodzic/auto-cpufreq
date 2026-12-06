@@ -3,6 +3,7 @@
 File parsing/policy decisions are deliberately outside this module. A missing
 watch is recoverable rather than fatal to a running auto-cpufreq daemon.
 """
+
 import logging
 import os
 import select
@@ -24,29 +25,40 @@ class ConfigFileWatcher:
     """
 
     _MASK = (
-        flags.CLOSE_WRITE | flags.MOVED_TO | flags.MOVED_FROM
-        | flags.DELETE | flags.CREATE | flags.MODIFY
-        | flags.DELETE_SELF | flags.MOVE_SELF | flags.UNMOUNT
+        flags.CLOSE_WRITE
+        | flags.MOVED_TO
+        | flags.MOVED_FROM
+        | flags.DELETE
+        | flags.CREATE
+        | flags.MODIFY
+        | flags.DELETE_SELF
+        | flags.MOVE_SELF
+        | flags.UNMOUNT
         | flags.ONLYDIR
     )
     _CHANGED = flags.CLOSE_WRITE | flags.MOVED_TO
     _LINK_MASK = (
-        flags.CLOSE_WRITE | flags.MODIFY | flags.DELETE_SELF
-        | flags.MOVE_SELF | flags.UNMOUNT
+        flags.CLOSE_WRITE
+        | flags.MODIFY
+        | flags.DELETE_SELF
+        | flags.MOVE_SELF
+        | flags.UNMOUNT
     )
     _REMOVED = flags.DELETE | flags.MOVED_FROM
     _LOST = flags.IGNORED | flags.DELETE_SELF | flags.MOVE_SELF | flags.UNMOUNT
 
     def __init__(
-        self, path, on_change, retry_interval=1.0, delete_grace=0.12,
+        self,
+        path,
+        on_change,
+        retry_interval=1.0,
+        delete_grace=0.12,
         max_retry_interval=30.0,
     ):
         self.path = os.path.abspath(os.path.expanduser(path))
         self._on_change = on_change
         self._retry_interval = max(0.1, float(retry_interval))
-        self._max_retry_interval = max(
-            self._retry_interval, float(max_retry_interval)
-        )
+        self._max_retry_interval = max(self._retry_interval, float(max_retry_interval))
         self._delete_grace = max(0.0, float(delete_grace))
         self._lock = threading.Lock()
         self._thread = None
@@ -86,8 +98,10 @@ class ConfigFileWatcher:
                 self._stop_event = threading.Event()
                 self._ready = threading.Event()
                 worker = threading.Thread(
-                    target=self._run, args=(read_fd, self._stop_event, self._ready),
-                    name="auto-cpufreq-config-watch", daemon=True,
+                    target=self._run,
+                    args=(read_fd, self._stop_event, self._ready),
+                    name="auto-cpufreq-config-watch",
+                    daemon=True,
                 )
                 self._stop_write = write_fd
                 self._state = "starting"
@@ -151,7 +165,10 @@ class ConfigFileWatcher:
 
         def change_state(state):
             with self._lock:
-                if self._thread is threading.current_thread() and not stop_event.is_set():
+                if (
+                    self._thread is threading.current_thread()
+                    and not stop_event.is_set()
+                ):
                     self._state = state
 
         def report_problem(detail):
@@ -226,9 +243,11 @@ class ConfigFileWatcher:
                 except OSError:
                     pass
 
-            if (selected_target != link_target
-                    or selected_identity != link_identity
-                    or (selected_identity is not None and link_wd is None)):
+            if (
+                selected_target != link_target
+                or selected_identity != link_identity
+                or (selected_identity is not None and link_wd is None)
+            ):
                 if link_wd is not None:
                     try:
                         notifier.rm_watch(link_wd)

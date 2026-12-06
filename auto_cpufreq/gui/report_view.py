@@ -3,18 +3,24 @@
 The UI renderer owns no refresh worker, GLib timer or policy command.
 Both GTK dashboard and Monitor embed this same view.
 """
+
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Pango
 
 from auto_cpufreq.modules.report_presentation import (
-    present_report, present_platform_profile, offline_cpus_text,
-    frequency_limit_text, battery_present,
+    present_report,
+    present_platform_profile,
+    offline_cpus_text,
+    frequency_limit_text,
+    battery_present,
 )
 from auto_cpufreq.modules.system_info import battery_power_label
 
 HBOX_PADDING = 20
 SECTION_SPACING = 12
+
 
 def _new_section(title):
     frame = Gtk.Frame()
@@ -91,9 +97,7 @@ class SystemReportView(Gtk.Box):
                 ("driver", "CPU driver"),
             )
         ):
-            _, self.system_values[key] = _add_row(
-                self.system_grid, row, name
-            )
+            _, self.system_values[key] = _add_row(self.system_grid, row, name)
         self.left_column.pack_start(system_frame, False, False, 0)
 
         cpu_frame = Gtk.Frame()
@@ -114,12 +118,8 @@ class SystemReportView(Gtk.Box):
         limits_grid = Gtk.Grid()
         limits_grid.set_column_spacing(18)
         limits_grid.set_row_spacing(4)
-        _, self.max_freq_value = _add_row(
-            limits_grid, 0, "Maximum frequency"
-        )
-        _, self.min_freq_value = _add_row(
-            limits_grid, 1, "Minimum frequency"
-        )
+        _, self.max_freq_value = _add_row(limits_grid, 0, "Maximum frequency")
+        _, self.min_freq_value = _add_row(limits_grid, 1, "Minimum frequency")
         self.cpu_box.pack_start(limits_grid, False, False, 0)
 
         self.cores_grid = Gtk.Grid()
@@ -159,9 +159,7 @@ class SystemReportView(Gtk.Box):
                 ("provider", "Provider"),
             )
         ):
-            name_label, value_label = _add_row(
-                self.platform_grid, row, name
-            )
+            name_label, value_label = _add_row(self.platform_grid, row, name)
             self.platform_names[key] = name_label
             self.platform_values[key] = value_label
 
@@ -186,9 +184,7 @@ class SystemReportView(Gtk.Box):
                 ("turbo", "Turbo Boost"),
             )
         ):
-            _, self.power_values[key] = _add_row(
-                self.power_grid, row, name
-            )
+            _, self.power_values[key] = _add_row(self.power_grid, row, name)
         _set_row_visible(self.power_grid, 3, False)
         self.right_column.pack_start(power_frame, False, False, 0)
 
@@ -205,9 +201,7 @@ class SystemReportView(Gtk.Box):
                 ("power", "Battery power"),
             )
         ):
-            name_label, value_label = _add_row(
-                self.battery_grid, row, name
-            )
+            name_label, value_label = _add_row(self.battery_grid, row, name)
             self.battery_names[key] = name_label
             self.battery_values[key] = value_label
         self.right_column.pack_start(battery_frame, False, False, 0)
@@ -228,18 +222,14 @@ class SystemReportView(Gtk.Box):
         self.pack_start(self.columns, True, True, 0)
 
     def prepend_right(self, widget):
-        self.right_column.pack_start(
-            widget, False, False, 0
-        )
+        self.right_column.pack_start(widget, False, False, 0)
         self.right_column.reorder_child(widget, 0)
 
     def _refresh_core_rows(self, cores):
         for child in self.cores_grid.get_children():
             self.cores_grid.remove(child)
 
-        for column, text in enumerate(
-            ("CPU", "Usage", "Temperature", "Frequency")
-        ):
+        for column, text in enumerate(("CPU", "Usage", "Temperature", "Frequency")):
             label = Gtk.Label(label=text, name="bold")
             label.set_halign(Gtk.Align.START)
             label.set_xalign(0)
@@ -249,16 +239,8 @@ class SystemReportView(Gtk.Box):
             values = (
                 f"CPU{core.id}",
                 f"{core.usage:.1f}%",
-                (
-                    f"{core.temperature:.0f} °C"
-                    if core.temperature > 0
-                    else "—"
-                ),
-                (
-                    f"{core.frequency:.0f} MHz"
-                    if core.frequency > 0
-                    else "—"
-                ),
+                (f"{core.temperature:.0f} °C" if core.temperature > 0 else "—"),
+                (f"{core.frequency:.0f} MHz" if core.frequency > 0 else "—"),
             )
             for column, text in enumerate(values):
                 label = Gtk.Label(label=text)
@@ -276,23 +258,13 @@ class SystemReportView(Gtk.Box):
         self.system_values["distro"].set_text(
             f"{report.distro_name} {report.distro_ver}".strip()
         )
-        self.system_values["kernel"].set_text(
-            report.kernel_version or "Unknown"
-        )
-        self.system_values["processor"].set_text(
-            report.processor_model or "Unknown"
-        )
+        self.system_values["kernel"].set_text(report.kernel_version or "Unknown")
+        self.system_values["processor"].set_text(report.processor_model or "Unknown")
         self.system_values["cores"].set_text(
-            str(report.total_core)
-            if report.total_core is not None
-            else "Unknown"
+            str(report.total_core) if report.total_core is not None else "Unknown"
         )
-        self.system_values["architecture"].set_text(
-            report.arch or "Unknown"
-        )
-        self.system_values["driver"].set_text(
-            report.cpu_driver or "Unknown"
-        )
+        self.system_values["architecture"].set_text(report.arch or "Unknown")
+        self.system_values["driver"].set_text(report.cpu_driver or "Unknown")
 
         profile = present_platform_profile(report.platform_profile)
         self.platform_values["interface"].set_text(profile.interface)
@@ -300,35 +272,23 @@ class SystemReportView(Gtk.Box):
             for row in (1, 2):
                 _set_row_visible(self.platform_grid, row, True)
             self.platform_values["current"].set_text(profile.current)
-            self.platform_names["available"].set_text(
-                profile.available_label
-            )
+            self.platform_names["available"].set_text(profile.available_label)
             self.platform_values["available"].set_text(profile.available)
         else:
             for row in (1, 2):
                 _set_row_visible(self.platform_grid, row, False)
 
-        _set_row_visible(
-            self.platform_grid, 3, profile.provider_visible
-        )
+        _set_row_visible(self.platform_grid, 3, profile.provider_visible)
         if profile.provider_visible:
-            self.platform_names["provider"].set_text(
-                profile.provider_label
-            )
+            self.platform_names["provider"].set_text(profile.provider_label)
             self.platform_values["provider"].set_text(profile.provider)
 
-        self.max_freq_value.set_text(
-            frequency_limit_text(report.cpu_max_freq)
-        )
-        self.min_freq_value.set_text(
-            frequency_limit_text(report.cpu_min_freq)
-        )
+        self.max_freq_value.set_text(frequency_limit_text(report.cpu_max_freq))
+        self.min_freq_value.set_text(frequency_limit_text(report.cpu_min_freq))
         self._refresh_core_rows(report.cores_info)
 
         if report.cpu_fan_speed is not None:
-            self.fan_label.set_text(
-                f"CPU fan speed: {report.cpu_fan_speed} RPM"
-            )
+            self.fan_label.set_text(f"CPU fan speed: {report.cpu_fan_speed} RPM")
             self.fan_label.show()
         else:
             self.fan_label.hide()
@@ -341,60 +301,36 @@ class SystemReportView(Gtk.Box):
             self.offline_label.hide()
 
         if "governor" not in pending_power_updates:
-            self.power_values["governor"].set_text(
-                presentation.governor.text
-            )
-        self.power_values["epp"].set_text(
-            presentation.epp.text
-        )
-        self.power_values["epb"].set_text(
-            presentation.epb.text
-        )
+            self.power_values["governor"].set_text(presentation.governor.text)
+        self.power_values["epp"].set_text(presentation.epp.text)
+        self.power_values["epb"].set_text(presentation.epb.text)
 
         hwp_available = report.current_hwp_dynamic_boost is not None
         _set_row_visible(self.power_grid, 3, hwp_available)
         if hwp_available:
-            self.power_values["hwp"].set_text(
-                presentation.hwp_dynamic_boost.text
-            )
+            self.power_values["hwp"].set_text(presentation.hwp_dynamic_boost.text)
 
         if "turbo" not in pending_power_updates:
-            self.power_values["turbo"].set_text(
-                presentation.turbo.text
-            )
+            self.power_values["turbo"].set_text(presentation.turbo.text)
 
         battery = report.battery_info
-        self.battery_values["status"].set_text(
-            presentation.battery.status.text
-        )
+        self.battery_values["status"].set_text(presentation.battery.status.text)
         if not battery_present(battery):
             for row in range(1, 6):
                 _set_row_visible(self.battery_grid, row, False)
         else:
             for row in range(1, 6):
                 _set_row_visible(self.battery_grid, row, True)
-            self.battery_values["charge"].set_text(
-                presentation.battery.level.text
-            )
-            self.battery_values["ac"].set_text(
-                presentation.battery.ac.text
-            )
+            self.battery_values["charge"].set_text(presentation.battery.level.text)
+            self.battery_values["ac"].set_text(presentation.battery.ac.text)
             self.battery_values["start"].set_text(
                 presentation.battery.charge_start.text
             )
-            self.battery_values["stop"].set_text(
-                presentation.battery.charge_stop.text
-            )
-            self.battery_names["power"].set_text(
-                battery_power_label(battery)
-            )
-            self.battery_values["power"].set_text(
-                presentation.battery.power_watts.text
-            )
+            self.battery_values["stop"].set_text(presentation.battery.charge_stop.text)
+            self.battery_names["power"].set_text(battery_power_label(battery))
+            self.battery_values["power"].set_text(presentation.battery.power_watts.text)
 
-        self.stats_values["usage"].set_text(
-            f"{report.cpu_usage:.1f}%"
-        )
+        self.stats_values["usage"].set_text(f"{report.cpu_usage:.1f}%")
         self.stats_values["load"].set_text(f"{report.load:.2f}")
         if report.avg_load:
             self.stats_values["load_avg"].set_text(
@@ -405,8 +341,4 @@ class SystemReportView(Gtk.Box):
         else:
             self.stats_values["load_avg"].set_text("Unavailable")
 
-        self.stats_values["temp"].set_text(
-            presentation.average_temperature.text
-        )
-
-
+        self.stats_values["temp"].set_text(presentation.average_temperature.text)

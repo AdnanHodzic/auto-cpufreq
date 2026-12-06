@@ -1,4 +1,5 @@
 import gi
+
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
@@ -21,8 +22,12 @@ from auto_cpufreq.globals import GITHUB, IS_INSTALLED_WITH_SNAP
 from auto_cpufreq.gui.desktop import open_containing_folder
 from auto_cpufreq.gui.monitor_view import MonitorModeView
 from auto_cpufreq.gui.objects import (
-    BluetoothBootControl, CPUTurboOverride, DaemonNotRunningView,
-    DropDownMenu, RadioButtonView, UpdateDialog,
+    BluetoothBootControl,
+    CPUTurboOverride,
+    DaemonNotRunningView,
+    DropDownMenu,
+    RadioButtonView,
+    UpdateDialog,
 )
 from auto_cpufreq.modules.report_presentation import configuration_file_text
 from auto_cpufreq.modules.system_info import system_info
@@ -131,13 +136,10 @@ class ToolWindow(Gtk.Window):
         self.governor_control.default.set_margin_start(CONTROL_OPTION_MARGIN)
         controls_box.pack_start(self.governor_control, False, False, 0)
 
-        self.control_label_group = Gtk.SizeGroup(
-            mode=Gtk.SizeGroupMode.HORIZONTAL
-        )
+        self.control_label_group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         self.control_label_group.add_widget(self.governor_control.label)
         self.control_option_groups = [
-            Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-            for _ in range(3)
+            Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL) for _ in range(3)
         ]
         for group, button in zip(
             self.control_option_groups,
@@ -169,9 +171,7 @@ class ToolWindow(Gtk.Window):
                 button.set_halign(Gtk.Align.START)
 
         if bluetoothctl_exists:
-            self.bluetooth_control = BluetoothBootControl(
-                show_advanced_button=False
-            )
+            self.bluetooth_control = BluetoothBootControl(show_advanced_button=False)
             controls_actions.pack_end(
                 self.bluetooth_control.advanced_btn,
                 False,
@@ -179,35 +179,19 @@ class ToolWindow(Gtk.Window):
                 0,
             )
             self.bluetooth_control.label.set_xalign(0.0)
-            self.bluetooth_control.on_btn.set_margin_start(
-                CONTROL_OPTION_MARGIN
-            )
-            self.control_label_group.add_widget(
-                self.bluetooth_control.label
-            )
-            self.control_option_groups[0].add_widget(
-                self.bluetooth_control.on_btn
-            )
-            self.control_option_groups[1].add_widget(
-                self.bluetooth_control.off_btn
-            )
+            self.bluetooth_control.on_btn.set_margin_start(CONTROL_OPTION_MARGIN)
+            self.control_label_group.add_widget(self.bluetooth_control.label)
+            self.control_option_groups[0].add_widget(self.bluetooth_control.on_btn)
+            self.control_option_groups[1].add_widget(self.bluetooth_control.off_btn)
             self.bluetooth_control.on_btn.set_halign(Gtk.Align.START)
             self.bluetooth_control.off_btn.set_halign(Gtk.Align.START)
             spacer = Gtk.Label()
             self.control_option_groups[2].add_widget(spacer)
-            self.bluetooth_control.inner_box.pack_start(
-                spacer, True, True, 0
-            )
-            controls_box.pack_start(
-                self.bluetooth_control, False, False, 0
-            )
+            self.bluetooth_control.inner_box.pack_start(spacer, True, True, 0)
+            controls_box.pack_start(self.bluetooth_control, False, False, 0)
 
-        config_row = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL, spacing=6
-        )
-        self.config_label = Gtk.Label(
-            label=_configuration_label_text()
-        )
+        config_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.config_label = Gtk.Label(label=_configuration_label_text())
         self.config_label.set_halign(Gtk.Align.START)
         self.config_label.set_xalign(0)
         self.config_label.set_line_wrap(True)
@@ -217,15 +201,9 @@ class ToolWindow(Gtk.Window):
             "folder-open-symbolic", Gtk.IconSize.BUTTON
         )
         self.config_folder_button.set_relief(Gtk.ReliefStyle.NONE)
-        self.config_folder_button.set_tooltip_text(
-            "Open configuration folder"
-        )
-        self.config_folder_button.connect(
-            "clicked", self._open_config_folder
-        )
-        config_row.pack_start(
-            self.config_folder_button, False, False, 0
-        )
+        self.config_folder_button.set_tooltip_text("Open configuration folder")
+        self.config_folder_button.connect("clicked", self._open_config_folder)
+        config_row.pack_start(self.config_folder_button, False, False, 0)
         controls_box.pack_start(config_row, False, False, 0)
 
         self.report_view.prepend_right(controls_frame)
@@ -251,9 +229,7 @@ class ToolWindow(Gtk.Window):
             orientation=Gtk.Orientation.VERTICAL,
             spacing=8,
         )
-        main_box.pack_start(
-            self.refresh_error_label, False, False, 0
-        )
+        main_box.pack_start(self.refresh_error_label, False, False, 0)
         main_box.pack_start(self.scrolled, True, True, 0)
         self.add(main_box)
 
@@ -261,10 +237,7 @@ class ToolWindow(Gtk.Window):
         self._schedule_refresh()
 
     def begin_power_state_apply(self, key):
-        if (
-            self.destroyed
-            or key not in getattr(self, "power_values", {})
-        ):
+        if self.destroyed or key not in getattr(self, "power_values", {}):
             return False
 
         source_id = self.power_apply_sources.pop(key, None)
@@ -279,10 +252,7 @@ class ToolWindow(Gtk.Window):
         return True
 
     def finish_power_state_apply(self, key, success):
-        if (
-            self.destroyed
-            or key not in self.pending_power_updates
-        ):
+        if self.destroyed or key not in self.pending_power_updates:
             return False
 
         if not success:
@@ -302,10 +272,7 @@ class ToolWindow(Gtk.Window):
     def _release_power_state_apply(self, key):
         self.power_apply_sources.pop(key, None)
 
-        if (
-            self.destroyed
-            or key not in self.pending_power_updates
-        ):
+        if self.destroyed or key not in self.pending_power_updates:
             return False
 
         # Never let a report that started before this point replace
@@ -323,18 +290,12 @@ class ToolWindow(Gtk.Window):
         open_containing_folder(self, config.path)
 
     def _add_refresh_interval_menu(self):
-        refresh_item = Gtk.MenuItem(
-            label="Refresh interval"
-        )
+        refresh_item = Gtk.MenuItem(label="Refresh interval")
         refresh_menu = Gtk.Menu()
         group = None
 
         for seconds in REFRESH_INTERVALS:
-            label = (
-                f"{seconds} second"
-                if seconds == 1
-                else f"{seconds} seconds"
-            )
+            label = f"{seconds} second" if seconds == 1 else f"{seconds} seconds"
 
             item = Gtk.RadioMenuItem.new_with_label(
                 group,
@@ -344,9 +305,7 @@ class ToolWindow(Gtk.Window):
             if group is None:
                 group = item.get_group()
 
-            item.set_active(
-                seconds == self.refresh_interval
-            )
+            item.set_active(seconds == self.refresh_interval)
 
             item.connect(
                 "toggled",
@@ -358,9 +317,7 @@ class ToolWindow(Gtk.Window):
 
         refresh_item.set_submenu(refresh_menu)
 
-        self.menu.menu.prepend(
-            Gtk.SeparatorMenuItem()
-        )
+        self.menu.menu.prepend(Gtk.SeparatorMenuItem())
         self.menu.menu.prepend(refresh_item)
         self.menu.menu.show_all()
 
@@ -402,10 +359,7 @@ class ToolWindow(Gtk.Window):
         return self.refresh_in_thread()
 
     def _run_pending_refresh(self):
-        if (
-            not self.refresh_pending
-            or self.destroyed
-        ):
+        if not self.refresh_pending or self.destroyed:
             return
 
         self.refresh_pending = False
@@ -455,15 +409,18 @@ class ToolWindow(Gtk.Window):
         dialog.show_all()
 
     def snap(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        # reference: https://forum.snapcraft.io/t/pkexec-not-found-python-gtk-gnome-app/36579
-        label = Gtk.Label(label="GUI not available due to Snap package confinement limitations.\nPlease install auto-cpufreq using auto-cpufreq-installer\nVisit the GitHub repo for more info")
-        label.set_justify(Gtk.Justification.CENTER)
-        button = Gtk.LinkButton.new_with_label(
-            uri=GITHUB,
-            label="GitHub Repo"
+        box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
         )
-        
+        # reference: https://forum.snapcraft.io/t/pkexec-not-found-python-gtk-gnome-app/36579
+        label = Gtk.Label(
+            label="GUI not available due to Snap package confinement limitations.\nPlease install auto-cpufreq using auto-cpufreq-installer\nVisit the GitHub repo for more info"
+        )
+        label.set_justify(Gtk.Justification.CENTER)
+        button = Gtk.LinkButton.new_with_label(uri=GITHUB, label="GitHub Repo")
+
         box.pack_start(label, False, False, 0)
         box.pack_start(button, False, False, 0)
         self.add(box)
@@ -476,7 +433,8 @@ class ToolWindow(Gtk.Window):
         try:
             Thread(
                 target=self._check_update_async,
-                daemon=True, name="gtk-update-check",
+                daemon=True,
+                name="gtk-update-check",
             ).start()
         except RuntimeError as error:
             self._update_check_pending = False
@@ -569,8 +527,7 @@ class ToolWindow(Gtk.Window):
             message = "Authorization failed"
         else:
             message = (updater.stderr or "").strip() or (
-                "Update failed with exit status "
-                f"{updater.returncode}"
+                f"Update failed with exit status {updater.returncode}"
             )
 
         if message is not None:
@@ -614,15 +571,20 @@ class ToolWindow(Gtk.Window):
         self.add(self.monitor_view)
 
     def build(self):
-        if IS_INSTALLED_WITH_SNAP: self.snap()
-        elif daemon_is_running(): self.main()
-        else: self.daemon_not_running()
+        if IS_INSTALLED_WITH_SNAP:
+            self.snap()
+        elif daemon_is_running():
+            self.main()
+        else:
+            self.daemon_not_running()
 
     def load_css(self):
         screen = Gdk.Screen.get_default()
         self.gtk_provider = Gtk.CssProvider()
         self.gtk_context = Gtk.StyleContext()
-        self.gtk_context.add_provider_for_screen(screen, self.gtk_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.gtk_context.add_provider_for_screen(
+            screen, self.gtk_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
         self.gtk_provider.load_from_file(Gio.File.new_for_path(CSS_FILE))
 
     def refresh_in_thread(self):
@@ -657,15 +619,12 @@ class ToolWindow(Gtk.Window):
                 report,
                 self.pending_power_updates,
             )
-            self.config_label.set_text(
-                _configuration_label_text()
-            )
+            self.config_label.set_text(_configuration_label_text())
             self.refresh_error_label.hide()
         except Exception as error:
             diagnostics.exception("GTK dashboard render failed")
             self.refresh_error_label.set_text(
-                "Unable to refresh system information: "
-                f"{error}"
+                f"Unable to refresh system information: {error}"
             )
             self.refresh_error_label.show()
         finally:
@@ -685,8 +644,7 @@ class ToolWindow(Gtk.Window):
 
         diagnostics.warning("GTK dashboard collection error: %s", message)
         self.refresh_error_label.set_text(
-            "Unable to refresh system information: "
-            f"{message}"
+            f"Unable to refresh system information: {message}"
         )
         self.refresh_error_label.show()
         return False

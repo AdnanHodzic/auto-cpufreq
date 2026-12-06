@@ -14,12 +14,16 @@ from .system_info import (
 )
 from auto_cpufreq.config.config import config
 from auto_cpufreq.modules.report_presentation import (
-    present_report, configuration_file_text, offline_cpus_text,
-    frequency_limit_text, battery_present,
+    present_report,
+    configuration_file_text,
+    offline_cpus_text,
+    frequency_limit_text,
+    battery_present,
 )
 from auto_cpufreq.modules.report_refresh import ReportRefreshCoordinator
 from auto_cpufreq.modules.diagnostics import (
-    SessionDiagnostics, cli_state_directory,
+    SessionDiagnostics,
+    cli_state_directory,
 )
 from enum import Enum
 
@@ -35,7 +39,9 @@ class ViewType(str, Enum):
 
 class SystemMonitor:
     def __init__(
-        self, type: ViewType, suggestion: bool = False,
+        self,
+        type: ViewType,
+        suggestion: bool = False,
         diagnostic_log: bool = False,
         policy_status: Callable[[], str] | None = None,
     ):
@@ -45,7 +51,8 @@ class SystemMonitor:
                 component=type.name.lower(),
                 state_dir=cli_state_directory(),
             )
-            if diagnostic_log else None
+            if diagnostic_log
+            else None
         )
         self.title_header = urwid.Text(f"{type} Mode", align="center")
         self.header = urwid.Columns(
@@ -137,7 +144,8 @@ class SystemMonitor:
                 if self._diagnostics:
                     self._diagnostics.warning(
                         "Urwid collection/delivery pending for %.1fs; "
-                        "keeping single-flight worker", age,
+                        "keeping single-flight worker",
+                        age,
                     )
             # The coordinator atomically skips busy periodic cycles.
             self._refresh_coordinator.request_if_idle()
@@ -223,31 +231,28 @@ class SystemMonitor:
             if self._diagnostics:
                 delivery_seconds = (
                     max(0.0, time.monotonic() - result.completed_at)
-                    if result.completed_at else 0.0
+                    if result.completed_at
+                    else 0.0
                 )
                 self._diagnostics.info(
                     "Urwid refresh generation=%d queue=%.3fs "
                     "collect=%.3fs delivery=%.3fs",
-                    result.generation, result.queue_seconds,
-                    result.duration, delivery_seconds,
+                    result.generation,
+                    result.queue_seconds,
+                    result.duration,
+                    delivery_seconds,
                 )
             self._surface_diagnostic_error()
             if result.error is not None or result.report is None:
-                message = str(
-                    result.error or RuntimeError("No system report returned")
-                )
+                message = str(result.error or RuntimeError("No system report returned"))
                 self.title_header.set_text(
                     f"{self.type} Mode - telemetry error: {message[:100]}"
                 )
                 if self._diagnostics:
-                    self._diagnostics.warning(
-                        "Telemetry collection error: %s", message
-                    )
+                    self._diagnostics.warning("Telemetry collection error: %s", message)
             else:
                 report, suggested_governor, suggested_turbo = result.report
-                self._display_report(
-                    report, suggested_governor, suggested_turbo
-                )
+                self._display_report(report, suggested_governor, suggested_turbo)
         except Exception as error:
             # Both display and diagnostic failures must preserve progress.
             try:
@@ -308,9 +313,7 @@ class SystemMonitor:
                 policy_state = "status unavailable"
             if policy_state != "running":
                 status_suffix = " - POLICY " + policy_state
-        self.title_header.set_text(
-            f"{self.type} Mode - {current_time}{status_suffix}"
-        )
+        self.title_header.set_text(f"{self.type} Mode - {current_time}{status_suffix}")
 
         self.format_system_info(
             report,
@@ -372,9 +375,7 @@ class SystemMonitor:
         )
 
         self.left_content.append(
-            aligned_text(
-                configuration_file_text(config.path, config.has_config())
-            )
+            aligned_text(configuration_file_text(config.path, config.has_config()))
         )
         self.left_content.append(aligned_text(""))
 
@@ -384,12 +385,10 @@ class SystemMonitor:
                 urwid.AttrMap(aligned_text("Current CPU Stats"), "header"),
                 aligned_text(""),
                 aligned_text(
-                    "CPU max frequency: "
-                    + frequency_limit_text(report.cpu_max_freq)
+                    "CPU max frequency: " + frequency_limit_text(report.cpu_max_freq)
                 ),
                 aligned_text(
-                    "CPU min frequency: "
-                    + frequency_limit_text(report.cpu_min_freq)
+                    "CPU min frequency: " + frequency_limit_text(report.cpu_min_freq)
                 ),
                 aligned_text(""),
                 aligned_text("Core   Usage  Temp  Freq (MHz)"),
@@ -397,16 +396,8 @@ class SystemMonitor:
         )
 
         for core in report.cores_info:
-            temperature = (
-                f"{core.temperature:.0f}°C"
-                if core.temperature > 0
-                else "—"
-            )
-            frequency = (
-                f"{core.frequency:.0f}"
-                if core.frequency > 0
-                else "—"
-            )
+            temperature = f"{core.temperature:.0f}°C" if core.temperature > 0 else "—"
+            frequency = f"{core.frequency:.0f}" if core.frequency > 0 else "—"
             self.left_content.append(
                 aligned_text(
                     f"CPU{core.id:<2} {core.usage:>5.1f}%  "
@@ -434,9 +425,7 @@ class SystemMonitor:
                     aligned_text(
                         f"Battery percentage: {presentation.battery.level.text}"
                     ),
-                    aligned_text(
-                        f"AC plugged: {presentation.battery.ac.text}"
-                    ),
+                    aligned_text(f"AC plugged: {presentation.battery.ac.text}"),
                     aligned_text(
                         "Charging start threshold: "
                         f"{presentation.battery.charge_start.text}"
@@ -457,9 +446,7 @@ class SystemMonitor:
             self.right_content.extend(
                 [
                     urwid.AttrMap(aligned_text("Battery Stats"), "header"),
-                    aligned_text(
-                        f"Battery status: {presentation.battery.status.text}"
-                    ),
+                    aligned_text(f"Battery status: {presentation.battery.status.text}"),
                     aligned_text(""),
                 ]
             )
@@ -476,9 +463,7 @@ class SystemMonitor:
         self.right_content.extend(
             [
                 urwid.AttrMap(aligned_text("CPU Power State"), "header"),
-                aligned_text(
-                    f"Governor: {presentation.governor.text}"
-                ),
+                aligned_text(f"Governor: {presentation.governor.text}"),
             ]
         )
 
@@ -495,12 +480,8 @@ class SystemMonitor:
                 )
             )
 
-        self.right_content.append(
-            aligned_text(f"EPP: {presentation.epp.text}")
-        )
-        self.right_content.append(
-            aligned_text(f"EPB: {presentation.epb.text}")
-        )
+        self.right_content.append(aligned_text(f"EPP: {presentation.epp.text}"))
+        self.right_content.append(aligned_text(f"EPB: {presentation.epb.text}"))
 
         if report.current_hwp_dynamic_boost is not None:
             self.right_content.append(
@@ -551,8 +532,7 @@ class SystemMonitor:
 
         self.right_content.append(
             aligned_text(
-                "Average CPU temperature: "
-                f"{presentation.average_temperature.text}"
+                f"Average CPU temperature: {presentation.average_temperature.text}"
             )
         )
 
@@ -572,11 +552,10 @@ class SystemMonitor:
                 else:
                     self._diagnostics.info(
                         "%s UI started; terminal PID=%d",
-                        self.type, os.getpid(),
+                        self.type,
+                        os.getpid(),
                     )
-            self._refresh_pipe_fd = self.loop.watch_pipe(
-                self._refresh_ready
-            )
+            self._refresh_pipe_fd = self.loop.watch_pipe(self._refresh_ready)
             # A full or orphaned watch pipe must never block the collector.
             os.set_blocking(self._refresh_pipe_fd, False)
             self._alarm_handle = self.loop.set_alarm_in(
@@ -608,9 +587,7 @@ class SystemMonitor:
                         if alarm_handle is not None:
                             self.loop.remove_alarm(alarm_handle)
                     finally:
-                        wakeup_fd, self._refresh_pipe_fd = (
-                            self._refresh_pipe_fd, None
-                        )
+                        wakeup_fd, self._refresh_pipe_fd = (self._refresh_pipe_fd, None)
                         if wakeup_fd is not None:
                             try:
                                 self.loop.remove_watch_pipe(wakeup_fd)

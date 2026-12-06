@@ -4,6 +4,7 @@ This is only the scheduling layer; GtkRefreshBridge owns delivery and
 ReportRefreshCoordinator owns single-flight collection and coalescing.
 Periodic ticks never queue work behind an already running collection.
 """
+
 from gi.repository import GLib
 
 
@@ -14,7 +15,13 @@ class GtkRefreshTimer:
     """Periodic refresh with stalled-collection checks; no extra timers."""
 
     def __init__(
-        self, *, coordinator, request, active, diagnostics, component,
+        self,
+        *,
+        coordinator,
+        request,
+        active,
+        diagnostics,
+        component,
         interval,
     ):
         if interval <= 0:
@@ -41,9 +48,7 @@ class GtkRefreshTimer:
     def start(self):
         if self._source_id is not None or not self._active():
             return
-        self._source_id = GLib.timeout_add_seconds(
-            self._interval, self._tick
-        )
+        self._source_id = GLib.timeout_add_seconds(self._interval, self._tick)
 
     def set_interval(self, seconds):
         if seconds <= 0:
@@ -64,14 +69,18 @@ class GtkRefreshTimer:
         try:
             if self.coordinator.in_progress:
                 age = self.coordinator.request_age_seconds()
-                if (age is not None and age >= STALL_SECONDS
-                        and not self._stall_reported):
+                if (
+                    age is not None
+                    and age >= STALL_SECONDS
+                    and not self._stall_reported
+                ):
                     self._stall_reported = True
                     self._log(
                         self._diagnostics.warning,
                         "%s collection/delivery pending for %.1fs; "
                         "keeping single-flight worker",
-                        self._component, age,
+                        self._component,
+                        age,
                     )
             else:
                 self._stall_reported = False
@@ -80,7 +89,9 @@ class GtkRefreshTimer:
             # Do not permit a transient failure to silently remove the timer.
             self._log(
                 self._diagnostics.warning,
-                "%s periodic refresh failed: %s", self._component, error,
+                "%s periodic refresh failed: %s",
+                self._component,
+                error,
             )
         return True
 

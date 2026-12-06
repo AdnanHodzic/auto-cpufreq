@@ -4,6 +4,7 @@ This module never samples hardware and never applies a CPU/power policy.
 GTK, Urwid and text frontends own layout and labels, but availability and
 the meaning of observed values must come from the shared presentation rules.
 """
+
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -78,10 +79,15 @@ def present_platform_profile(snapshot):
 
     if snapshot.interface == "none":
         return PlatformProfilePresentation(
-            interface="Not detected", current="Unknown",
-            available_label="Available profiles", available="Could not be determined",
-            provider_label="Provider", provider="", provider_visible=False,
-            detected=False, status_text=status_text,
+            interface="Not detected",
+            current="Unknown",
+            available_label="Available profiles",
+            available="Could not be determined",
+            provider_label="Provider",
+            provider="",
+            provider_visible=False,
+            detected=False,
+            status_text=status_text,
         )
 
     interface = {
@@ -94,7 +100,8 @@ def present_platform_profile(snapshot):
         choices_label = f"Available profiles ({len(snapshot.available_profiles)})"
         choices_text = (
             ", ".join(snapshot.available_profiles)
-            if snapshot.available_profiles else "None available"
+            if snapshot.available_profiles
+            else "None available"
         )
     else:
         choices_label = "Available profiles"
@@ -104,8 +111,7 @@ def present_platform_profile(snapshot):
     if len(providers) > 1:
         provider_label = "Providers"
         provider_text = "; ".join(
-            f"{name}: {profile or 'Unknown'}"
-            for name, profile in providers
+            f"{name}: {profile or 'Unknown'}" for name, profile in providers
         )
     elif providers:
         provider_label = "Provider"
@@ -122,7 +128,8 @@ def present_platform_profile(snapshot):
         provider_label=provider_label,
         provider=provider_text,
         provider_visible=bool(providers),
-        detected=True, status_text=status_text,
+        detected=True,
+        status_text=status_text,
     )
 
 
@@ -184,11 +191,12 @@ def interpret_battery(battery):
     if not battery_present(battery):
         missing = DisplayValue(None, Availability.UNAVAILABLE, "Unavailable")
         return BatteryPresentation(
-            status=DisplayValue(
-                None, Availability.UNAVAILABLE, "No battery detected"
-            ),
-            level=missing, ac=missing,
-            charge_start=missing, charge_stop=missing, power_watts=missing,
+            status=DisplayValue(None, Availability.UNAVAILABLE, "No battery detected"),
+            level=missing,
+            ac=missing,
+            charge_start=missing,
+            charge_stop=missing,
+            power_watts=missing,
         )
 
     if battery.is_charging is True:
@@ -208,14 +216,16 @@ def interpret_battery(battery):
         ac = DisplayValue(None, Availability.UNKNOWN, "Unknown")
 
     level = (
-        DisplayValue(battery.battery_level, Availability.AVAILABLE,
-                     f"{battery.battery_level}%")
+        DisplayValue(
+            battery.battery_level, Availability.AVAILABLE, f"{battery.battery_level}%"
+        )
         if battery.battery_level is not None
         else DisplayValue(None, Availability.UNAVAILABLE, "Unavailable")
     )
     power = (
-        DisplayValue(battery.power_watts, Availability.AVAILABLE,
-                     f"{battery.power_watts:.2f} W")
+        DisplayValue(
+            battery.power_watts, Availability.AVAILABLE, f"{battery.power_watts:.2f} W"
+        )
         if battery.power_watts is not None
         else DisplayValue(None, Availability.UNAVAILABLE, "Unavailable")
     )
@@ -233,16 +243,13 @@ def interpret_average_temperature(report):
     temperature = report.cpu_avg_temp
     if temperature is None:
         readings = [
-            core.temperature for core in report.cores_info
-            if core.temperature > 0
+            core.temperature for core in report.cores_info if core.temperature > 0
         ]
         if readings:
             temperature = sum(readings) / len(readings)
     if temperature is None:
         return DisplayValue(None, Availability.UNAVAILABLE, "Unavailable")
-    return DisplayValue(
-        temperature, Availability.AVAILABLE, f"{temperature:.1f} °C"
-    )
+    return DisplayValue(temperature, Availability.AVAILABLE, f"{temperature:.1f} °C")
 
 
 def present_report(report):

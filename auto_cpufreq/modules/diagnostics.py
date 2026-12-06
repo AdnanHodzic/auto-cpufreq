@@ -3,6 +3,7 @@
 There is deliberately no GTK, Urwid, policy or service dependency here.
 Each start() gets its own writer, bounded queue and rotation set.
 """
+
 import copy
 import logging
 from logging.handlers import QueueHandler, RotatingFileHandler
@@ -45,6 +46,7 @@ def cli_state_directory():
     """
     if os.geteuid() == 0:
         import pwd
+
         return Path(pwd.getpwuid(0).pw_dir) / ".local/state/auto-cpufreq"
     return _xdg_path("XDG_STATE_HOME", ".local/state") / "auto-cpufreq"
 
@@ -132,9 +134,9 @@ class _BoundedQueueHandler(QueueHandler):
         result.msg = str(message)[:MAX_MESSAGE_CHARS]
         result.args = None
         if record.exc_info:
-            result.exc_text = "".join(traceback.format_exception(
-                *record.exc_info, limit=24
-            ))[:MAX_TRACEBACK_CHARS]
+            result.exc_text = "".join(
+                traceback.format_exception(*record.exc_info, limit=24)
+            )[:MAX_TRACEBACK_CHARS]
         elif record.exc_text:
             result.exc_text = str(record.exc_text)[:MAX_TRACEBACK_CHARS]
         result.exc_info = None
@@ -204,7 +206,8 @@ class SessionDiagnostics:
             raise ValueError("Invalid diagnostic component")
         self.component = component
         self.state_dir = (
-            Path(state_dir) if state_dir is not None
+            Path(state_dir)
+            if state_dir is not None
             else _xdg_path("XDG_STATE_HOME", ".local/state") / "auto-cpufreq"
         )
         self.log_path = self._new_log_path()
@@ -267,9 +270,13 @@ class SessionDiagnostics:
                 dropped = session.take_dropped()
                 if dropped:
                     notice = self._logger.makeRecord(
-                        self._logger.name, logging.WARNING, __file__, 0,
+                        self._logger.name,
+                        logging.WARNING,
+                        __file__,
+                        0,
                         "Dropped %d debug log entries because the queue was full",
-                        (dropped,), None,
+                        (dropped,),
+                        None,
                     )
                     try:
                         session.output.handle(notice)
@@ -306,13 +313,9 @@ class SessionDiagnostics:
                     completed.append((timestamp, base))
                 completed.sort(key=lambda pair: pair[0], reverse=True)
                 for _timestamp, base in completed[RETAIN_SESSIONS:]:
-                    for suffix in ("", *(f".{i}" for i in range(
-                        1, LOG_BACKUPS + 1
-                    ))):
+                    for suffix in ("", *(f".{i}" for i in range(1, LOG_BACKUPS + 1))):
                         try:
-                            base.with_name(base.name + suffix).unlink(
-                                missing_ok=True
-                            )
+                            base.with_name(base.name + suffix).unlink(missing_ok=True)
                         except OSError:
                             pass
             except OSError:
@@ -342,19 +345,24 @@ class SessionDiagnostics:
         self.state_dir = self.log_path.parent
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         output = _PrivateRotatingFileHandler(
-            self.log_path, maxBytes=MAX_LOG_BYTES, backupCount=LOG_BACKUPS,
-            delay=False, on_error=self._report_error,
+            self.log_path,
+            maxBytes=MAX_LOG_BYTES,
+            backupCount=LOG_BACKUPS,
+            delay=False,
+            on_error=self._report_error,
         )
-        output.setFormatter(logging.Formatter(
-            "%(asctime)s %(levelname)s %(threadName)s %(message)s"
-        ))
+        output.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(threadName)s %(message)s")
+        )
         events = Queue(maxsize=QUEUE_SIZE)
         # Build session before wiring on_drop and the writer.
         session = _Session(events, None, output, None)
         handler = _BoundedQueueHandler(events, session.on_drop)
         writer = Thread(
-            target=self._writer_loop, args=(session,),
-            daemon=True, name=f"{self.component}-debug-writer",
+            target=self._writer_loop,
+            args=(session,),
+            daemon=True,
+            name=f"{self.component}-debug-writer",
         )
         session.handler, session.writer = handler, writer
         output.set_writer(writer)
@@ -406,9 +414,7 @@ class SessionDiagnostics:
         session.handler.close_producers()
         if wait:
             session.writer.join(timeout=0.3)
-        self._retiring_session = (
-            session if session.writer.is_alive() else None
-        )
+        self._retiring_session = session if session.writer.is_alive() else None
         self._session = None
         self._handler = None
         self._file_handler = None

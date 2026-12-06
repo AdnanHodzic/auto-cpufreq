@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import gi
+
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gtk, GLib
@@ -7,6 +8,7 @@ from gi.repository import Gdk, Gtk, GLib
 from auto_cpufreq.config.config import config, find_config_file
 from auto_cpufreq.gui.app import ToolWindow
 from auto_cpufreq.gui.diagnostics import diagnostics
+
 
 def main():
     diagnostics.attach_mainloop(GLib)
@@ -33,4 +35,6 @@ def main():
     finally:
         diagnostics.shutdown()
 
-if __name__ == "__main__": main()
+
+if __name__ == "__main__":
+    main()
