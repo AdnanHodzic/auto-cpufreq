@@ -4,6 +4,7 @@ An adapter decides *when* to request refresh and *how* to deliver results
 onto GTK/GLib or Urwid's event loop. This module never touches widgets,
 system policy, or privileged APIs.
 """
+
 from collections import deque
 from dataclasses import dataclass
 import logging
@@ -227,18 +228,12 @@ class ReportRefreshCoordinator:
     def is_current(self, generation):
         with self._lock:
             return (
-                not self._closed
-                and generation == self._generation
-                and self._delivering
+                not self._closed and generation == self._generation and self._delivering
             )
 
     def acknowledge(self, generation):
         with self._lock:
-            if (
-                self._closed
-                or generation != self._generation
-                or not self._delivering
-            ):
+            if self._closed or generation != self._generation or not self._delivering:
                 return False
             self._delivering = False
             again = self._pending

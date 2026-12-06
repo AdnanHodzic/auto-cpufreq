@@ -3,9 +3,11 @@
 All hardware sampling is delegated to SystemInfo. The view does not
 execute a privileged command or own the shared report renderer.
 """
+
 import time
 
 import gi
+
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
@@ -52,9 +54,7 @@ class MonitorModeView(Gtk.Box):
             interval=self.refresh_interval,
         )
 
-        self.header = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL
-        )
+        self.header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.header.set_margin_bottom(2)
 
         self.title = Gtk.Label(
@@ -62,32 +62,22 @@ class MonitorModeView(Gtk.Box):
             name="bold",
         )
         self.title.set_halign(Gtk.Align.START)
-        self.header.pack_start(
-            self.title, True, True, 0
-        )
+        self.header.pack_start(self.title, True, True, 0)
 
-        self.back_button = Gtk.Button.new_with_label(
-            "Back"
-        )
+        self.back_button = Gtk.Button.new_with_label("Back")
         self.back_button.connect(
             "clicked",
             self.on_back_clicked,
         )
-        self.header.pack_end(
-            self.back_button, False, False, 0
-        )
+        self.header.pack_end(self.back_button, False, False, 0)
 
-        self.pack_start(
-            self.header, False, False, 0
-        )
+        self.pack_start(self.header, False, False, 0)
 
         self.error_label = Gtk.Label(label="")
         self.error_label.set_halign(Gtk.Align.START)
         self.error_label.set_xalign(0)
         self.error_label.set_no_show_all(True)
-        self.pack_start(
-            self.error_label, False, False, 0
-        )
+        self.pack_start(self.error_label, False, False, 0)
 
         suggestions = Gtk.Frame()
         heading = Gtk.Label(
@@ -110,45 +100,39 @@ class MonitorModeView(Gtk.Box):
         governor_name.set_halign(Gtk.Align.START)
         governor_name.set_xalign(0)
 
-        self.governor_suggestion = Gtk.Label(
-            label="—"
-        )
-        self.governor_suggestion.set_halign(
-            Gtk.Align.START
-        )
+        self.governor_suggestion = Gtk.Label(label="—")
+        self.governor_suggestion.set_halign(Gtk.Align.START)
         self.governor_suggestion.set_xalign(0)
 
         grid.attach(governor_name, 0, 0, 1, 1)
         grid.attach(
             self.governor_suggestion,
-            1, 0, 1, 1,
+            1,
+            0,
+            1,
+            1,
         )
 
-        self.turbo_name = Gtk.Label(
-            label="Turbo Boost"
-        )
+        self.turbo_name = Gtk.Label(label="Turbo Boost")
         self.turbo_name.set_halign(Gtk.Align.START)
         self.turbo_name.set_xalign(0)
         self.turbo_name.set_no_show_all(True)
 
-        self.turbo_suggestion = Gtk.Label(
-            label="—"
-        )
-        self.turbo_suggestion.set_halign(
-            Gtk.Align.START
-        )
+        self.turbo_suggestion = Gtk.Label(label="—")
+        self.turbo_suggestion.set_halign(Gtk.Align.START)
         self.turbo_suggestion.set_xalign(0)
         self.turbo_suggestion.set_no_show_all(True)
 
         grid.attach(self.turbo_name, 0, 1, 1, 1)
         grid.attach(
             self.turbo_suggestion,
-            1, 1, 1, 1,
+            1,
+            1,
+            1,
+            1,
         )
 
-        self.report_view.prepend_right(
-            suggestions
-        )
+        self.report_view.prepend_right(suggestions)
 
         self.scrolled = Gtk.ScrolledWindow()
         self.scrolled.set_policy(
@@ -158,9 +142,7 @@ class MonitorModeView(Gtk.Box):
         self.scrolled.set_can_focus(True)
         self.scrolled.add(self.report_view)
 
-        self.pack_start(
-            self.scrolled, True, True, 0
-        )
+        self.pack_start(self.scrolled, True, True, 0)
 
         self.refresh_in_thread()
         self._refresh_timer.start()
@@ -187,10 +169,7 @@ class MonitorModeView(Gtk.Box):
         if not self.running:
             return False
 
-        self.error_label.set_text(
-            "Unable to refresh system information: "
-            f"{message}"
-        )
+        self.error_label.set_text(f"Unable to refresh system information: {message}")
         self.error_label.show()
 
         return False
@@ -217,10 +196,7 @@ class MonitorModeView(Gtk.Box):
             return False
 
         self.error_label.hide()
-        self.title.set_text(
-            "Monitor Mode - "
-            f"{time.strftime('%H:%M:%S')}"
-        )
+        self.title.set_text(f"Monitor Mode - {time.strftime('%H:%M:%S')}")
         self.report_view.apply_report(report)
 
         governor = recommendations.governor
@@ -273,5 +249,3 @@ class MonitorModeView(Gtk.Box):
             diagnostics.info("GTK monitor view closed")
         except Exception:
             pass
-
-

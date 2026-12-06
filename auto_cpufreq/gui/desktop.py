@@ -3,9 +3,11 @@
 Use the registered URI handler rather than assuming Nemo, Nautilus, Dolphin,
 or another specific file manager. No privileged operations are performed.
 """
+
 from pathlib import Path
 
 import gi
+
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
@@ -24,9 +26,7 @@ def open_containing_folder(parent, file_path, *, missing_hint=None):
             if missing_hint:
                 message += f"\n{missing_hint}"
             raise FileNotFoundError(message)
-        if not Gtk.show_uri_on_window(
-            parent, directory.as_uri(), Gdk.CURRENT_TIME
-        ):
+        if not Gtk.show_uri_on_window(parent, directory.as_uri(), Gdk.CURRENT_TIME):
             raise OSError("No application could open the directory")
     except (OSError, GLib.Error) as error:
         dialog = Gtk.MessageDialog(

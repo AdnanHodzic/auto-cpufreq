@@ -113,10 +113,7 @@ class Python39AnnotationImportTests(unittest.TestCase):
                 )
             )
 
-            imported = {
-                name: importlib.import_module(name)
-                for name in module_names
-            }
+            imported = {name: importlib.import_module(name) for name in module_names}
 
         self.assertEqual(len(command_calls), 2)
         self.assertEqual(

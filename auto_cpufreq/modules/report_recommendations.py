@@ -3,6 +3,7 @@
 A recommendation is not an instruction to apply a policy. The daemon and
 Live mode continue to own all power-state changes independently.
 """
+
 from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
@@ -24,8 +25,7 @@ class Recommendation:
     @property
     def suggested(self):
         """Legacy monitor-friendly value, or None if action is not knowable."""
-        if self.status in (RecommendationStatus.CHANGE,
-                           RecommendationStatus.NO_CHANGE):
+        if self.status in (RecommendationStatus.CHANGE, RecommendationStatus.NO_CHANGE):
             return self.target
         return None
 
@@ -49,8 +49,7 @@ def governor_candidate(ac_plugged, available_governors):
     if not available_governors:
         return None
     return (
-        available_governors[0] if ac_plugged is not False
-        else available_governors[-1]
+        available_governors[0] if ac_plugged is not False else available_governors[-1]
     )
 
 
@@ -68,7 +67,8 @@ def _current_and_candidate(current, target):
     if current is None:
         return Recommendation(RecommendationStatus.INDETERMINATE)
     return Recommendation(
-        RecommendationStatus.NO_CHANGE if current == target
+        RecommendationStatus.NO_CHANGE
+        if current == target
         else RecommendationStatus.CHANGE,
         current=current,
         target=target,
@@ -81,9 +81,7 @@ def evaluate_recommendations(report, available_governors):
     ac = getattr(battery, "is_ac_plugged", None)
     current_gov = getattr(report, "current_gov", None)
     if not available_governors:
-        governor = Recommendation(
-            RecommendationStatus.UNAVAILABLE, current=current_gov
-        )
+        governor = Recommendation(RecommendationStatus.UNAVAILABLE, current=current_gov)
     elif ac is None or current_gov is None:
         governor = Recommendation(
             RecommendationStatus.INDETERMINATE, current=current_gov
@@ -99,7 +97,8 @@ def evaluate_recommendations(report, available_governors):
     if current_turbo is None:
         status = (
             RecommendationStatus.UNAVAILABLE
-            if managed is not None else RecommendationStatus.INDETERMINATE
+            if managed is not None
+            else RecommendationStatus.INDETERMINATE
         )
         turbo = Recommendation(status)
     elif usage is None or not isinstance(usage, (int, float)) or not isfinite(usage):
@@ -118,7 +117,5 @@ def evaluate_recommendations(report, available_governors):
                 if getattr(core, "temperature", 0) > 0
             ]
             temp = sum(valid) / len(valid) if valid else 0.0
-        turbo = _current_and_candidate(
-            current_turbo, turbo_candidate(usage, temp)
-        )
+        turbo = _current_and_candidate(current_turbo, turbo_candidate(usage, temp))
     return ReportRecommendations(governor=governor, turbo=turbo)

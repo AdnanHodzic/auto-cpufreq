@@ -1,4 +1,5 @@
 """Configuration selection, safe snapshots, and Linux file-change watches."""
+
 import logging
 import os
 import pwd
@@ -20,24 +21,21 @@ def find_config_file(args_config_file) -> str:
     try:
         home = (
             pwd.getpwnam(username).pw_dir
-            if username else pwd.getpwuid(os.getuid()).pw_dir
+            if username
+            else pwd.getpwuid(os.getuid()).pw_dir
         )
     except KeyError:
         home = pwd.getpwuid(os.getuid()).pw_dir
     user_config_dir = os.getenv(
         "XDG_CONFIG_HOME", default=os.path.join(home, ".config")
     )
-    user_config_file = os.path.join(
-        user_config_dir, "auto-cpufreq/auto-cpufreq.conf"
-    )
+    user_config_file = os.path.join(user_config_dir, "auto-cpufreq/auto-cpufreq.conf")
     system_config_file = "/etc/auto-cpufreq.conf"
 
     if args_config_file is not None:
         if os.path.isfile(args_config_file):
             return args_config_file
-        print(
-            f"Config file specified with '--config {args_config_file}' not found."
-        )
+        print(f"Config file specified with '--config {args_config_file}' not found.")
         sys.exit(1)
     if os.path.isfile(user_config_file):
         return user_config_file
@@ -108,11 +106,13 @@ class _Config:
             # during a read: a parse without syntax errors is not enough to
             # establish that its bytes came from one complete revision.
             signature = lambda st: (
-                st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns,
+                st.st_dev,
+                st.st_ino,
+                st.st_size,
+                st.st_mtime_ns,
             )
-            if (
-                signature(before) != signature(after)
-                or signature(after) != signature(current)
+            if signature(before) != signature(after) or signature(after) != signature(
+                current
             ):
                 _LOG.warning(
                     "Keeping previous configuration: %s changed during read",
@@ -127,14 +127,13 @@ class _Config:
                 # the path disappeared at the final stat().
                 self._config = ConfigParser()
                 return True
-            _LOG.warning(
-                "Cannot read configuration %s: missing target", self.path
-            )
+            _LOG.warning("Cannot read configuration %s: missing target", self.path)
             return False
         except (OSError, UnicodeError, ConfigError) as error:
             _LOG.warning(
                 "Keeping previous configuration after failed reload of %s: %s",
-                self.path, error,
+                self.path,
+                error,
             )
             return False
         self._config = replacement

@@ -4,6 +4,7 @@ This module runs no hardware policy and owns no GTK widgets or timers.
 The worker thread only schedules delivery through GLib.idle_add().
 All callbacks which render or schedule the next refresh run in the GTK loop.
 """
+
 import time
 
 from gi.repository import GLib
@@ -19,9 +20,17 @@ class GtkRefreshBridge:
     """
 
     def __init__(
-        self, collect, *,
-        component, diagnostics, active, interval,
-        on_report, on_error, thread_name, before_ack=None,
+        self,
+        collect,
+        *,
+        component,
+        diagnostics,
+        active,
+        interval,
+        on_report,
+        on_error,
+        thread_name,
+        before_ack=None,
     ):
         self._component = component
         self._diagnostics = diagnostics
@@ -31,7 +40,9 @@ class GtkRefreshBridge:
         self._on_error = on_error
         self._before_ack = before_ack
         self.coordinator = ReportRefreshCoordinator(
-            collect, self.dispatch, thread_name=thread_name,
+            collect,
+            self.dispatch,
+            thread_name=thread_name,
             on_dispatch_error=self._dispatch_failure,
         )
 
@@ -46,7 +57,9 @@ class GtkRefreshBridge:
     def _dispatch_failure(self, error):
         self._safe(
             self._diagnostics.warning,
-            "%s report delivery failed: %s", self._component, error,
+            "%s report delivery failed: %s",
+            self._component,
+            error,
         )
 
     def dispatch(self, result):
@@ -58,12 +71,14 @@ class GtkRefreshBridge:
         prefix = self._component
         self._safe(
             self._diagnostics.record_duration,
-            f"{prefix} queue", result.queue_seconds,
+            f"{prefix} queue",
+            result.queue_seconds,
             slow_after=max(1.0, interval),
         )
         self._safe(
             self._diagnostics.record_duration,
-            f"{prefix} collection", result.duration,
+            f"{prefix} collection",
+            result.duration,
             slow_after=max(2.0, interval * 2),
         )
         if result.completed_at:
@@ -76,9 +91,7 @@ class GtkRefreshBridge:
 
     def deliver(self, result):
         """One GLib idle callback; return False to remove the source."""
-        if not self._active() or not self.coordinator.is_current(
-            result.generation
-        ):
+        if not self._active() or not self.coordinator.is_current(result.generation):
             return False
 
         try:
@@ -88,7 +101,8 @@ class GtkRefreshBridge:
                     self._safe(
                         self._diagnostics.warning,
                         "%s collection failed: %s",
-                        self._component, result.error,
+                        self._component,
+                        result.error,
                     )
                     self._on_error(str(result.error))
                 else:
@@ -96,7 +110,8 @@ class GtkRefreshBridge:
             except Exception as error:
                 self._safe(
                     self._diagnostics.exception,
-                    "%s presentation failed", self._component,
+                    "%s presentation failed",
+                    self._component,
                 )
                 # Even a faulty error widget must not prevent acknowledgement.
                 try:
@@ -104,7 +119,8 @@ class GtkRefreshBridge:
                 except Exception:
                     self._safe(
                         self._diagnostics.exception,
-                        "%s error presentation failed", self._component,
+                        "%s error presentation failed",
+                        self._component,
                     )
         finally:
             try:
