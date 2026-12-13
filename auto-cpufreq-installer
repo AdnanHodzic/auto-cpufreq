@@ -333,68 +333,17 @@ function package_owns_path {
     || { command -v xbps-query >/dev/null 2>&1 && xbps-query -o "$1" >/dev/null 2>&1; }
 }
 
-# Recover publicly released files when an older removal already deleted the
-# source templates. These are exact files from v2.5.0 through v3.2.0.
-# Never accept arbitrary scripts based on a filename alone.
-function historical_source_file_matches {
-  local digest
-  digest="$(sha256sum -- "$1")" || return 1
-  case "$2:${digest%% *}" in
-    "scripts/auto-cpufreq-venv-wrapper:265f5fbe4715c810e1ed97a9c3652cd15e55c517e009cd6d0173bbfff297ba7c"|\
-    "scripts/auto-cpufreq-venv-wrapper:52eaa6ba258bd8b39a2b8177d8bc2bf44ab885ddb5684438824d777debe3bf35") return 0;;
-    "scripts/start_app:3ef81a3060601f392ff913764b0e6c459c72e40ce7a0304650a9642ce2627627"|\
-    "scripts/start_app:42afc8bfaa29722de3372d4d9aee8bbfb1e91835c4b84c12362daff31b7ce369") return 0;;
-    "scripts/org.auto-cpufreq.pkexec.policy:755bde4ca51964fd6bb8941b76f96bf23be3ce17750616dfdc37c5678465c166"|\
-    "scripts/org.auto-cpufreq.pkexec.policy:fd4bf7e4d3ae3f869bb1fd3289ad55884c9ec3c86cd354c3da6d54c56fd3b569") return 0;;
-    "scripts/auto-cpufreq-install.sh:390f8b64121b74cfe740641b914dd5cef162c5edca8db5896c8b84a7ba35f553"|\
-    "scripts/auto-cpufreq-install.sh:682c6857c8895d9093664be7229a93ae68e5b88b149a4669cb7ff9a74e87b53f") return 0;;
-    "scripts/auto-cpufreq-remove.sh:49c522f09acdb343e54652d41b2cb333bd3fb793765b239d4c7299a38c234403"|\
-    "scripts/auto-cpufreq-remove.sh:4e7d8a55f2f8544e393b5fa3065c902d70794dfb3c23e254f4189d9c8273992d") return 0;;
-    "scripts/cpufreqctl.sh:1375a352986fad435474ce8d6821f4d599eeabc94eb4993de5531145df9eafb9"|\
-    "scripts/cpufreqctl.sh:9eee8c7b533eedb44f4a7abb0058268fd71d9e55ecbe982286f28209b040c3c9"|\
-    "scripts/cpufreqctl.sh:b342fa761a8095f60bf06a6ecd5d1bc93ca772378881f6569e0188b76b764984"|\
-    "scripts/cpufreqctl.sh:d9ea608540b663234130038821568a7c89cd25a9a1ebe84221d240b169ccff27") return 0;;
-  esac
-  return 1
-}
-
-function source_file_matches {
-  local path="$1" resource="$2" expected release
-  local -a templates=("$SOURCE_ROOT/$resource")
-  if secure_directory "$LEGACY_SHARE_DIR/$(dirname "$resource")"; then
-    templates+=("$LEGACY_SHARE_DIR/$resource")
-  fi
-  # An interrupted publication may have left public files from either release.
-  for release in "$RELEASES_PATH"/*; do
-    if managed_release_path "$release" && secure_directory "$release/share" \
-      && secure_directory "$release/share/$(dirname "$resource")"; then
-      templates+=("$release/share/$resource")
-    fi
-  done
-  for expected in "${templates[@]}"; do
-    [ -f "$expected" ] && [ ! -L "$expected" ] || continue
-    if cmp -s -- "$path" "$expected"; then
-      return 0
-    fi
-    if [ "$path" = "$APPLICATIONS_PATH/$AUTO_CPUFREQ_GTK_DESKTOP_FILE" ] \
-      && cmp -s -- <(awk '!/^X-Desktop-File-Install-Version=[0-9.]+$/ {print}' "$path") \
-                    <(awk '{print}' "$expected"); then
-      return 0
-    fi
-  done
-  historical_source_file_matches "$path" "$resource"
-}
-
+# These paths are reserved for auto-cpufreq's source installation. Their
+# contents may be outdated or damaged; neither should prevent a reinstall.
 function validate_source_file {
-  local path="$1" resource="$2"
+  local path="$1"
   if package_owns_path "$path"; then
     echo "Error: $path belongs to a native package. Use its package manager first."
     return 1
   fi
   if path_exists "$path" && { [ ! -f "$path" ] || [ -L "$path" ] \
-    || [ "$(stat -Lc '%u' "$path" 2>/dev/null)" != 0 ] \
-    || ! source_file_matches "$path" "$resource"; }; then
-    echo "Error: Refusing to change an unmanaged integration file: $path"
+    || [ "$(stat -Lc '%u' "$path" 2>/dev/null)" != 0 ]; }; then
+    echo "Error: Refusing to change an unexpected integration file: $path"
     return 1
   fi
   return 0
@@ -408,15 +357,12 @@ function validate_integration_files {
       return 1
     fi
   done
-  validate_source_file "$AUTO_CPUFREQ_FILE" scripts/auto-cpufreq-venv-wrapper \
-    && validate_source_file "$AUTO_CPUFREQ_GTK_FILE" scripts/start_app \
-    && validate_source_file "$IMG_FILE" images/icon.png \
-    && validate_source_file "$ORG_FILE" "scripts/$(basename "$ORG_FILE")" \
-    && validate_source_file "$APPLICATIONS_PATH/$AUTO_CPUFREQ_GTK_DESKTOP_FILE" "scripts/$AUTO_CPUFREQ_GTK_DESKTOP_FILE" \
-    && validate_source_file "$AUTO_CPUFREQ_FILE-install" scripts/auto-cpufreq-install.sh \
-    && validate_source_file "$AUTO_CPUFREQ_FILE-remove" scripts/auto-cpufreq-remove.sh \
-    && validate_source_file "/usr/local/bin/cpufreqctl.auto-cpufreq" scripts/cpufreqctl.sh \
-    && validate_source_file "$INSTALL_ROOT/source-update.py" scripts/auto-cpufreq-source-update.py
+  for path in "$AUTO_CPUFREQ_FILE" "$AUTO_CPUFREQ_GTK_FILE" "$IMG_FILE" "$ORG_FILE" \
+    "$APPLICATIONS_PATH/$AUTO_CPUFREQ_GTK_DESKTOP_FILE" \
+    "$AUTO_CPUFREQ_FILE-install" "$AUTO_CPUFREQ_FILE-remove" \
+    /usr/local/bin/cpufreqctl.auto-cpufreq "$INSTALL_ROOT/source-update.py"; do
+    validate_source_file "$path" || return 1
+  done
 }
 
 function native_installation_absent {
@@ -1049,7 +995,7 @@ function rollback_installation {
     ok=false
   fi
   # The independent updater has already been published from the candidate.
-  # Retain its templates for ownership checks and retry until a successful install.
+  # Keep the candidate available for recovery until a successful install.
   if ! $ok; then
     echo "Candidate and remaining backups were kept for recovery."
     return 1
