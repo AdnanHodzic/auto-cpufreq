@@ -22,7 +22,11 @@ case "${1:-}" in
     for path in /opt "$source_root" "$updater"; do
       [ "$(stat -c '%u' "$path")" = 0 ] || err_exit "unsafe source updater ownership."
       mode="$(stat -c '%a' "$path")"
-      (( (8#$mode & 022) == 0 )) || err_exit "unsafe source updater permissions."
+      mask=022
+      if [ "$path" = /opt ] && [ "$(stat -c '%g' "$path")" = 0 ]; then
+        mask=002
+      fi
+      (( (8#$mode & mask) == 0 )) || err_exit "unsafe source updater permissions."
     done
 
     # Recovery uses only distribution interpreters, not PATH or the broken venv.

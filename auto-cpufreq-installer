@@ -123,7 +123,7 @@ PYVERSION
 # from the configured repositories rather than pinning a retired stream.
 function select_el8_python {
   local names name minor
-  names="$("$RPM_PM" -q repoquery --qf '%{name}' 'python3*')" || {
+  names="$(run_package_manager "$RPM_PM" -q repoquery --qf '%{name}' 'python3*')" || {
     echo "Error: Failed to query available Python RPM packages." >&2
     return 1
   }
@@ -190,7 +190,7 @@ function install_el_pygobject {
     return 1
   }
 
-  if ! "$venv_python" -I -m pip install pycairo "$pygobject_spec"; then
+  if ! run_venv_pip "$venv_python" install pycairo "$pygobject_spec"; then
     echo "Error: Failed to install a PyGObject build compatible with GLib $glib_version."
     return 1
   fi
@@ -234,6 +234,12 @@ function acquire_operation_lock {
     echo "Error: Another auto-cpufreq source installer operation is in progress."
     return 1
   fi
+  OPERATION_LOCK_FD="$fd"
+}
+
+function run_package_manager {
+  # Hooks may start background processes. Do not let them inherit the lock.
+  (exec {OPERATION_LOCK_FD}<&- || exit 1; "$@")
 }
 
 function path_exists {
@@ -241,11 +247,14 @@ function path_exists {
 }
 
 function secure_directory {
-  local mode
+  local mode mask=022
+  if [ "$1" = /opt ] && [ "$(stat -Lc '%g' "$1" 2>/dev/null)" = 0 ]; then
+    mask=002
+  fi
   [ -d "$1" ] && [ ! -L "$1" ] \
     && [ "$(stat -Lc '%u' "$1" 2>/dev/null)" = 0 ] \
     && mode="$(stat -Lc '%a' "$1" 2>/dev/null)" \
-    && (( (8#$mode & 022) == 0 ))
+    && (( (8#$mode & mask) == 0 ))
 }
 
 function managed_release_path {
@@ -558,7 +567,7 @@ function publish_file {
   local temporary_file
 
   target_dir="$(dirname "$target_file")"
-  if ! mkdir -p "$target_dir"; then
+  if ! (umask 022; mkdir -p "$target_dir"); then
     return 1
   fi
   temporary_file="$(mktemp "$target_dir/.$(basename "$target_file").XXXXXXXX")" \
@@ -704,39 +713,14 @@ function has_new_dependency_issues {
   return 1
 }
 
-function verify_pip_destination {
-  # Read pip's configuration without dispatching its CLI: --python can
-  # redirect even "pip config list" to another interpreter.
-  "$1" -I - <<'PIPCONFIG'
-try:
-    from pip._internal.configuration import Configuration
-
-    config = Configuration(isolated=False)
-    config.load()
-    values = {}
-    for key, value in config.items():
-        # Older pip versions return flat entries; newer ones group by file.
-        if isinstance(value, dict):
-            values.update(value)
-        else:
-            values[key] = value
-    if any(not isinstance(key, str) or "." not in key or
-           not isinstance(value, str) for key, value in values.items()):
-        raise ValueError("Unexpected pip configuration format")
-except Exception:
-    raise SystemExit("Error: Could not safely read pip installation configuration.")
-
-for option in ("target", "prefix", "root", "user", "python", "install-option"):
-    keys = [f"{section}.{option}" for section in (":env:", "install", "global")]
-    active = [key for key in keys if values.get(key)]
-    if not active:
-        continue
-    # A false user-install setting is safe, including an environment override.
-    if option == "user" and values[active[0]].lower() in ("0", "false", "no", "off", "n", "f"):
-        continue
-    raise SystemExit(f"Error: pip configuration {active[0]} can install outside the virtual environment. "
-                     "Remove this setting before retrying.")
-PIPCONFIG
+function run_venv_pip {
+  local python="$1"
+  shift
+  # Ignore pip configuration files for this managed installation and remove
+  # environment options that could redirect pip outside the new venv.
+  env -u PIP_TARGET -u PIP_PREFIX -u PIP_ROOT -u PIP_USER -u PIP_PYTHON \
+    -u PIP_INSTALL_OPTION PIP_CONFIG_FILE=/dev/null PIP_REQUIRE_VIRTUALENV=1 \
+    "$python" -I -m pip "$@"
 }
 
 function build_release {
@@ -789,26 +773,15 @@ function build_release_generation {
     discard_release "$release_dir"
     return 1
   fi
-  if ! verify_pip_destination "$venv_python"; then
-    discard_release "$release_dir"
-    return 1
-  fi
-
-  if ! "$venv_python" -I -m pip install --upgrade pip wheel; then
+  if ! run_venv_pip "$venv_python" install --upgrade pip wheel; then
     echo "Error: Failed to install Python build dependencies."
     discard_release "$release_dir"
     return 1
   fi
-  # Recheck with the upgraded pip's configuration parser.
-  if ! verify_pip_destination "$venv_python"; then
-    discard_release "$release_dir"
-    return 1
-  fi
-
   # A system-site-packages venv can expose unrelated broken host packages.
   # Retain that baseline so only incompatibilities introduced by this
   # candidate can reject an otherwise usable release.
-  if existing_dependency_issues="$("$venv_python" -I -m pip check 2>&1)"; then
+  if existing_dependency_issues="$(run_venv_pip "$venv_python" check 2>&1)"; then
     existing_dependency_issues=""
   fi
 
@@ -821,7 +794,7 @@ function build_release_generation {
       fi
       ;;
     pypi)
-      if ! "$venv_python" -I -m pip install PyGObject; then
+      if ! run_venv_pip "$venv_python" install PyGObject; then
         echo "Error: Failed to install PyGObject."
         discard_release "$release_dir"
         return 1
@@ -835,12 +808,12 @@ function build_release_generation {
   fi
 
   header "Installing auto-cpufreq tool"
-  if ! "$venv_python" -I -m pip install "$SOURCE_ROOT"; then
+  if ! run_venv_pip "$venv_python" install "$SOURCE_ROOT"; then
     echo "Error: Failed to install auto-cpufreq into the virtual environment."
     discard_release "$release_dir"
     return 1
   fi
-  if ! candidate_dependency_issues="$("$venv_python" -I -m pip check 2>&1)"; then
+  if ! candidate_dependency_issues="$(run_venv_pip "$venv_python" check 2>&1)"; then
     if has_new_dependency_issues "$existing_dependency_issues" "$candidate_dependency_issues"; then
       echo "Error: The prepared auto-cpufreq release has incompatible Python dependencies."
       printf '%s\n' "$candidate_dependency_issues"
@@ -1010,9 +983,22 @@ function previous_runtime_usable {
 }
 
 function recover_previous_installation {
-  local old_release="$1" old_share="$2" desired="$3" change_power="$4" state
-  if rollback_installation "$old_release" \
-    && deploy_daemon_state "$desired" "$old_share" "$change_power" \
+  local old_release="$1" old_share="$2" desired="$3" change_power="$4" had_power_state="$5" state
+  if ! rollback_installation "$old_release"; then
+    return 1
+  fi
+  # Undo power changes introduced by this migration before restarting an old
+  # daemon that does not know about the journal. Do not create another one.
+  if ! $had_power_state && [ ! -f "$old_share/scripts/auto-cpufreq-power-state.sh" ]; then
+    if path_exists "$INSTALL_ROOT/.power-state"; then
+      if ! bash "$SOURCE_ROOT/scripts/auto-cpufreq-power-state.sh" restore; then
+        echo "Error: Could not restore power settings. Daemon intent was kept."
+        return 1
+      fi
+    fi
+    change_power=false
+  fi
+  if deploy_daemon_state "$desired" "$old_share" "$change_power" \
     && state="$(read_daemon_state --health)" && [ "$state" = "$desired" ] \
     && rm -f -- "$INSTALL_ROOT/.daemon-intent"; then
     echo "The previous usable release and daemon state were restored."
@@ -1087,11 +1073,32 @@ function cleanup_install_temporaries {
   return "$status"
 }
 
+function validate_source_target {
+  "$1" -I -S - "$SOURCE_ROOT/scripts/auto-cpufreq-source-update.py" "${AUTO_CPUFREQ_UPDATE_VERSION:-}" <<'PYTARGET' || return 1
+import runpy, sys
+try:
+    runpy.run_path(sys.argv[1])["validate_install_target"](sys.argv[2] or None)
+except (OSError, ValueError) as error:
+    print(f"Error: {error}", file=sys.stderr)
+    raise SystemExit(1)
+PYTARGET
+}
+
 function prepare_source_release {
   # Distro-provided Python modules are installed for /usr/bin/python3 (or the
   # selected EL stream), not for an unrelated python3 earlier in root's PATH.
   PYTHON_BIN="/usr/bin/python3"
   PYGOBJECT_INSTALL="pypi"
+
+  # Check host directories before changing OS packages whenever possible.
+  local candidate
+  for candidate in /usr/bin/python3 /usr/bin/python3.[0-9]*; do
+    [[ "$candidate" =~ ^/usr/bin/python3(\.[0-9]+)?$ ]] || continue
+    if [ -x "$candidate" ] && verify_python_version "$candidate" 2>/dev/null; then
+      validate_source_target "$candidate" || return 1
+      break
+    fi
+  done
 
   # First argument is the distro
   function detected_distro {
@@ -1125,14 +1132,14 @@ function prepare_source_release {
 
     # apt(8) is intended for interactive use. Debian recommends apt-get for
     # scripts because its command-line behavior is kept backward compatible.
-    if ! apt-get update; then
+    if ! run_package_manager apt-get update; then
       echo "Error: Failed to update package lists."
       return 1
     fi
 
     # Detect a broken package-manager state before attempting installation.
     # Do not repair or upgrade the user's system automatically.
-    if ! apt-get check; then
+    if ! run_package_manager apt-get check; then
       echo "Error: APT reports broken or inconsistent package dependencies."
       echo "Repair the package-manager state and run the installer again."
       return 1
@@ -1146,7 +1153,7 @@ function prepare_source_release {
     # need to build native extensions when a compatible wheel is unavailable.
     echo "Installing Debian/Ubuntu dependencies for version $VERSION..."
     echo '---- '
-    if ! apt-get install -y \
+    if ! run_package_manager apt-get install -y \
       python3 python3-dev python3-venv python3-setuptools \
       dmidecode gcc git python3-gi gir1.2-gtk-3.0; then
       echo "Error: Failed to install required system dependencies."
@@ -1194,7 +1201,7 @@ function prepare_source_release {
     if [ "$PYGOBJECT_INSTALL" = "system" ]; then
       RPM_PYTHON_PACKAGES+=(python3-gobject)
     fi
-    if ! "$RPM_PM" install -y "${RPM_PYTHON_PACKAGES[@]}" \
+    if ! run_package_manager "$RPM_PM" install -y "${RPM_PYTHON_PACKAGES[@]}" \
       dmidecode gcc git pkgconf-pkg-config cairo-devel \
       gobject-introspection-devel cairo-gobject-devel gtk3-devel; then
       echo "Error: Failed to install required system dependencies."
@@ -1203,32 +1210,32 @@ function prepare_source_release {
 
   elif [ -f /etc/solus-release ] || [ "${ID:-}" = "solus" ]; then
     detected_distro "Solus"
-    if ! eopkg install pip python3 python3-devel dmidecode gobject-introspection-devel libcairo-devel gcc git libgtk-3; then
+    if ! run_package_manager eopkg install pip python3 python3-devel dmidecode gobject-introspection-devel libcairo-devel gcc git libgtk-3; then
       echo "Error: Failed to install required system dependencies."
       return 1
     fi
-    if ! eopkg install -c system.devel; then
+    if ! run_package_manager eopkg install -c system.devel; then
       echo "Error: Failed to install required system dependencies."
       return 1
     fi
 
   elif [ -f /etc/arch-release ] || [ "${ID:-}" = "artix" ] || os_release_matches arch; then
     detected_distro "Arch Linux based"
-    if ! pacman -S --noconfirm --needed python python-pip python-setuptools base-devel dmidecode gobject-introspection gtk3 gcc git; then
+    if ! run_package_manager pacman -S --noconfirm --needed python python-pip python-setuptools base-devel dmidecode gobject-introspection gtk3 gcc git; then
       echo "Error: Failed to install required system dependencies."
       return 1
     fi
 
   elif [ "${ID:-}" = "opensuse-leap" ] || [ "${ID:-}" = "opensuse-tumbleweed" ] || os_release_matches suse || os_release_matches opensuse; then
     detected_distro "OpenSUSE"
-    if ! zypper install -y python3 python3-pip python311-setuptools python3-devel gcc git dmidecode gobject-introspection-devel python3-cairo-devel gtk3 gtk3-devel; then
+    if ! run_package_manager zypper install -y python3 python3-pip python311-setuptools python3-devel gcc git dmidecode gobject-introspection-devel python3-cairo-devel gtk3 gtk3-devel; then
       echo "Error: Failed to install required system dependencies."
       return 1
     fi
 
   elif [ "${ID:-}" = "void" ]; then
     detected_distro "Void Linux"
-    if ! xbps-install -Sy python3 python3-pip python3-devel python3-setuptools base-devel dmidecode cairo-devel gobject-introspection gcc git gtk+3; then
+    if ! run_package_manager xbps-install -Sy python3 python3-pip python3-devel python3-setuptools base-devel dmidecode cairo-devel gobject-introspection gcc git gtk+3; then
       echo "Error: Failed to install required system dependencies."
       return 1
     fi
@@ -1246,16 +1253,7 @@ function prepare_source_release {
     return 1
   fi
 
-  # Use the distro interpreter selected above, including EL's Python stream.
-  # Recovery and the regular updater share preflight and the version floor.
-  "$PYTHON_BIN" -I -S - "$SOURCE_ROOT/scripts/auto-cpufreq-source-update.py" "${AUTO_CPUFREQ_UPDATE_VERSION:-}" <<'PYTARGET' || return 1
-import runpy, sys
-try:
-    runpy.run_path(sys.argv[1])["validate_install_target"](sys.argv[2] or None)
-except (OSError, ValueError) as error:
-    print(f"Error: {error}", file=sys.stderr)
-    raise SystemExit(1)
-PYTARGET
+  validate_source_target "$PYTHON_BIN" || return 1
 
   header "Installing necessary Python packages"
   if ! build_release; then
@@ -1271,7 +1269,7 @@ function tool_install {
   local previous_release=""
   local previous_retained="" desktop_file=""
   local old_venv="$INSTALL_ROOT/venv" old_share="$LEGACY_SHARE_DIR"
-  local observed_state desired_state pending_intent state change_power=true preserve_power=false
+  local observed_state desired_state pending_intent state change_power=true preserve_power=false had_power_state=false
   local -a PUBLIC_FILE_BACKUPS PUBLIC_FILE_MODES PUBLIC_FILE_TARGETS
 
   PUBLIC_FILE_TARGETS=(
@@ -1326,7 +1324,10 @@ function tool_install {
   # the init manager during preparation unless resuming a recorded intent.
   desired_state="${pending_intent:-$observed_state}"
   [ "$desired_state" = absent ] || preserve_power=true
-  if [ "$desired_state" = disabled-inactive ] && ! path_exists "$INSTALL_ROOT/.power-state"; then
+  if path_exists "$INSTALL_ROOT/.power-state"; then
+    had_power_state=true
+  fi
+  if [ "$desired_state" = disabled-inactive ] && ! $had_power_state; then
     change_power=false
   fi
   if ! snapshot_public_files; then
@@ -1386,7 +1387,7 @@ function tool_install {
 
   if [ "$integration_files_published" != true ]; then
     if previous_runtime_usable "$old_venv" "$old_share"; then
-      recover_previous_installation "$previous_release" "$old_share" "$desired_state" "$change_power"
+      recover_previous_installation "$previous_release" "$old_share" "$desired_state" "$change_power" "$had_power_state"
     elif $cli_published; then
       echo "The new CLI works, but public integration is incomplete. Retry installation; the daemon intent was kept."
     else
@@ -1405,7 +1406,7 @@ function tool_install {
     elif ! previous_runtime_usable "$old_venv" "$old_share"; then
       # Do not replace a usable new CLI with the same broken venv that led here.
       echo "The previous Python runtime is unusable. The prepared release and daemon intent were kept for retry."
-    elif ! recover_previous_installation "$previous_release" "$old_share" "$desired_state" "$change_power"; then
+    elif ! recover_previous_installation "$previous_release" "$old_share" "$desired_state" "$change_power" "$had_power_state"; then
       echo "Daemon recovery is pending; retry the source installer."
     fi
     return 1

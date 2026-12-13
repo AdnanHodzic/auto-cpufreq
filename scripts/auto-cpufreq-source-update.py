@@ -2,6 +2,7 @@
 """Source updater that needs only the distribution's Python standard library."""
 
 import argparse
+import grp
 import json
 import os
 import re
@@ -37,13 +38,31 @@ def exists(path):
     return os.path.lexists(path)
 
 
-def secure_path(path, *, directory=False, sticky=False):
+def secure_path(path, *, directory=False, sticky=False, integration=False):
     info = path.lstat()
     proper_type = stat.S_ISDIR if directory else stat.S_ISREG
-    if not proper_type(info.st_mode) or info.st_uid != 0 or (
-        info.st_mode & 0o022 and not (directory and sticky and info.st_mode & stat.S_ISVTX)
-    ):
-        raise PermissionError(f"Unsafe source updater path: {path}")
+    reason = None
+    if not proper_type(info.st_mode):
+        reason = "unexpected file type or symbolic link"
+    elif info.st_uid != 0:
+        reason = f"owner UID {info.st_uid}, expected root"
+    else:
+        writable = info.st_mode & 0o022
+        if directory and integration:
+            # Debian allows root:staff 2775 on /usr/local (Policy 9.1.2).
+            # Only the host integration directories get this exception.
+            if info.st_gid == 0:
+                writable &= ~0o020
+            elif path in (Path("/usr/local"), Path("/usr/local/bin")):
+                try:
+                    if info.st_gid == grp.getgrnam("staff").gr_gid and stat.S_IMODE(info.st_mode) in (0o775, 0o2775):
+                        writable &= ~0o020
+                except KeyError:
+                    pass
+        if writable and not (directory and sticky and info.st_mode & stat.S_ISVTX):
+            reason = f"unsafe permissions {stat.S_IMODE(info.st_mode):04o}, GID {info.st_gid}"
+    if reason:
+        raise PermissionError(f"Unsafe source updater path: {path} ({reason})")
     return info
 
 
@@ -53,7 +72,7 @@ def read_metadata(path):
 
 
 def active_generation():
-    secure_path(ROOT.parent, directory=True)
+    secure_path(ROOT.parent, directory=True, integration=True)
     secure_path(ROOT, directory=True)
     current = ROOT / "current"
     if not exists(current):
@@ -160,7 +179,7 @@ def latest_release():
 
 def command_version():
     try:
-        secure_path(COMMAND.parent, directory=True)
+        secure_path(COMMAND.parent, directory=True, integration=True)
         secure_path(COMMAND)
         result = run([str(COMMAND), "--version"], text=True, capture_output=True, timeout=15)
     except (OSError, TimeoutExpired):
@@ -198,7 +217,7 @@ raise SystemExit(0 if valid else 1)
 
 
 def matching_file(path, template, mode):
-    secure_path(path.parent, directory=True)
+    secure_path(path.parent, directory=True, integration=True)
     info = secure_path(path)
     secure_path(template)
     return stat.S_IMODE(info.st_mode) == mode and path.read_bytes() == template.read_bytes()
@@ -212,7 +231,7 @@ def validate_install_target(expected=None):
     for directory in sorted(directories, key=str):
         for parent in reversed((directory, *directory.parents)):
             if exists(parent):
-                secure_path(parent, directory=True)
+                secure_path(parent, directory=True, integration=True)
     if expected is None or not exists(ROOT):
         return
     generation = active_generation()
@@ -274,9 +293,11 @@ def healthy(generation, version):
         result = run(["bash", str(script), "--source", "--health"],
                      text=True, capture_output=True, timeout=15)
         state = result.stdout.strip()
+        if result.returncode == 11 and os.geteuid() != 0:
+            # The static checks passed, but the supervisor is not accessible.
+            # Let the privileged updater decide whether repair is needed.
+            return None
         if result.returncode != 0 or state not in STATES:
-            # A read-only query may lack access to the supervisor. Do not
-            # claim health; the privileged update rechecks before rebuilding.
             return False
         if state == "absent":
             # cpufreqctl can also be deployed by --debug without a daemon.
@@ -293,10 +314,10 @@ def select_release():
     tag = latest_release()
     latest = version_parts(tag)
     if latest < installed:
-        if healthy(generation, installed):
+        if healthy(generation, installed) is not False:
             return None, installed
         raise ValueError("The published release is older than the damaged installed version; refusing to downgrade.")
-    if latest == installed and healthy(generation, installed):
+    if latest == installed and healthy(generation, installed) is not False:
         return None, installed
     return tag, installed
 
@@ -310,7 +331,8 @@ def staging_parent(value):
     for part in reversed((path, *path.parents)):
         if not exists(part):
             part.mkdir(mode=0o755)
-        secure_path(part, directory=True, sticky=part in (Path("/tmp"), Path("/var/tmp")))
+        secure_path(part, directory=True, sticky=part in (Path("/tmp"), Path("/var/tmp")),
+                    integration=part == ROOT.parent)
     return path
 
 

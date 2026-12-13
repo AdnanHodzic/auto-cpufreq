@@ -255,6 +255,24 @@ function report_failed {
     fi
 }
 
+# Exit 11 only when the unprivileged health query cannot access a supervisor.
+# Ownership conflicts and failed services keep their existing error status.
+function supervisor_unavailable {
+    if $health_only && ((EUID != 0)); then
+      exit 11
+    fi
+    exit 1
+}
+
+function supervisor_query_failed {
+    echo "$1" >&2
+    case "${1,,}" in
+      *"permission denied"*|*"access denied"*|*"operation not permitted"*)
+        supervisor_unavailable;;
+    esac
+    exit 1
+}
+
 case "$(ps h -o comm 1)" in
   dinit)
     enabled=disabled
@@ -273,7 +291,8 @@ case "$(ps h -o comm 1)" in
         exit 1
       fi
       if $state_only; then
-        listing="$(dinitctl list)" || exit $?
+        command -v dinitctl >/dev/null || exit 1
+        listing="$(LC_ALL=C dinitctl --system list 2>&1)" || supervisor_query_failed "$listing"
         running=inactive
         while IFS= read -r line; do
           case "$line" in
@@ -379,7 +398,12 @@ case "$(ps h -o comm 1)" in
           local status status_code=0
           [ -f "$service_dir/run" ] || state_conflict runit "incomplete service definition"
           if [ -L "$active_link" ]; then
-            status="$(LC_ALL=C sv status "$active_link")" || exit $?
+            command -v sv >/dev/null || exit 1
+            if $health_only && ((EUID != 0)) && [ -d "$service_dir/supervise" ] \
+              && [ ! -x "$service_dir/supervise" ]; then
+              supervisor_unavailable
+            fi
+            status="$(LC_ALL=C sv status "$active_link" 2>&1)" || supervisor_query_failed "$status"
             case "$status" in
               run:*", want down"*|down:*)
                 [[ "$status" = down:*", want up"* ]] || state_conflict runit "enabled but stopped"
@@ -392,7 +416,14 @@ case "$(ps h -o comm 1)" in
             source_check_result present enabled-active
           fi
           if [ -d "$service_dir/supervise" ]; then
+            if $health_only && ((EUID != 0)) && [ ! -x "$service_dir/supervise" ]; then
+              supervisor_unavailable
+            fi
             status="$(LC_ALL=C sv status "$service_dir" 2>&1)" || status_code=$?
+            case "${status,,}" in
+              *"permission denied"*|*"access denied"*|*"operation not permitted"*)
+                supervisor_unavailable;;
+            esac
             if [ "$status_code" -eq 0 ] || [[ "$status" != *'runsv not running'* ]]; then
               state_conflict runit "service is still supervised without its enablement link"
             fi
@@ -591,10 +622,18 @@ case "$(ps h -o comm 1)" in
     s6_bundle_entry=/etc/s6/adminsv/default/contents.d/auto-cpufreq
     # Use the same stable directory inode as installation; the lock vanishes
     # with the process, while a pending removal survives for the next retry.
-    exec 8</etc/s6/sv || exit $?
-    if ! flock -n 8; then
-      echo "Error: Cannot lock the s6 source directory; flock is required and no other auto-cpufreq s6 operation may be running."
-      exit 1
+    if $health_only && ((EUID != 0)); then
+      # Do not require an exclusive lock for an unprivileged read-only query.
+      [ -d /etc/s6/sv ] || exit 1
+      [ -r /etc/s6/sv ] && [ -x /etc/s6/sv ] || supervisor_unavailable
+    else
+      exec 8</etc/s6/sv || exit $?
+      lock_mode=-n
+      $health_only && lock_mode=-sn
+      if ! flock "$lock_mode" 8; then
+        echo "Error: Cannot lock the s6 source directory; flock is required and no other auto-cpufreq s6 operation may be running."
+        exit 1
+      fi
     fi
     if ! s6_service_is_managed "$s6_removing_dir"; then
       echo "Error: Inspect the preserved s6 removal directory before retrying: $s6_removing_dir"
@@ -624,7 +663,13 @@ case "$(ps h -o comm 1)" in
       if $state_only; then
         [ ! -d "$s6_removing_dir" ] && [ -f "$s6_service_dir/run" ] && [ -f "$s6_service_dir/type" ] \
           || state_conflict s6 "unfinished lifecycle operation"
-        live="$(s6-rc -a list 8<&-)" || exit $?
+        command -v s6-rc >/dev/null || exit 1
+        live="$(LC_ALL=C s6-rc -a list 8<&- 2>&1)" || {
+          # 111 is a system call failure; 4 is an invalid service database.
+          [ "$?" = 111 ] && supervisor_query_failed "$live"
+          echo "$live" >&2
+          exit 1
+        }
         running=inactive
         if grep -qx auto-cpufreq <<< "$live"; then running=active; fi
         source_check_result present "$enabled-$running"

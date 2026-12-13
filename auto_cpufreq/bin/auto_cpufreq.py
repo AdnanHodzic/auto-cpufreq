@@ -283,7 +283,8 @@ def main(monitor, live, daemon, install, update, remove, force, turbo, config, s
             elif remove_daemon() != 0:
                 print("Failed to remove the auto-cpufreq daemon.")
                 sys.exit(1)
-            remove_complete_msg()
+            if IS_INSTALLED_WITH_SNAP or not is_source_installation():
+                remove_complete_msg()
         elif stats:
             not_running_daemon_check()
             config_info_dialog()

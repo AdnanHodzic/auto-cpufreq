@@ -148,7 +148,8 @@ def run_source_updater(*args, privileged=False, **kwargs):
     updater = SOURCE_INSTALL_ROOT / "source-update.py"
     for path, kind in ((SOURCE_INSTALL_ROOT.parent, S_ISDIR), (SOURCE_INSTALL_ROOT, S_ISDIR), (updater, S_ISREG)):
         info = path.lstat()
-        if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        mask = 0o002 if path == SOURCE_INSTALL_ROOT.parent and info.st_gid == 0 else 0o022
+        if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & mask:
             raise PermissionError(f"Unsafe source updater path: {path}")
     python = sys.executable
     if privileged:
@@ -420,7 +421,7 @@ def _change_source_daemon(install, *, state="enabled-active", preserve_runtime=F
         template_scripts = Path(template_share) / "scripts"
         share_args = ("--share-dir", str(template_share))
     daemon_states = ("enabled-active", "enabled-inactive", "disabled-active", "disabled-inactive")
-    if state not in daemon_states or (not disable_power and state != "disabled-inactive"):
+    if state not in daemon_states or (not disable_power and not preserve_runtime):
         raise ValueError("invalid source daemon state")
     if preserve_runtime or state != "enabled-active":
         state_args = ("--state", state)
@@ -512,10 +513,9 @@ def _change_source_daemon(install, *, state="enabled-active", preserve_runtime=F
             finally:
                 Path(temporary).unlink(missing_ok=True)
         tlp_service_detect()
-        # An intentionally disabled, inactive legacy service may never have
-        # changed the host power settings. Do not introduce such changes during
-        # migration when its original deployment has no power-state journal.
-        power_args = ("--preserve",) if preserve_power else ()
+        # Preserve the host settings during migration or rollback, even when
+        # the old deployment did not have a power-state journal.
+        power_args = ("--preserve",) if preserve_runtime else ()
         if not disable_power or not source_script("auto-cpufreq-power-state.sh", "disable", *power_args):
             if not source_script("auto-cpufreq-install.sh", "--source", *state_args, *share_args):
                 if not preserve_runtime:
@@ -555,6 +555,8 @@ def _change_source_daemon(install, *, state="enabled-active", preserve_runtime=F
         path.unlink(missing_ok=True)
     if not install or not preserve_runtime:
         intent.unlink(missing_ok=True)
+    if not install:
+        remove_complete_msg()
     return 1 if install else 0
 
 

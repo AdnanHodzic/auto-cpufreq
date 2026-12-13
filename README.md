@@ -164,7 +164,7 @@ If you're installing a new version over an existing source installation, there's
 
 The current and previous installations are kept on disk, while older ones are removed when it's safe to do so.
 
-If the installer reports that your pip configuration would install packages outside the virtual environment, remove the reported setting and try again. You can keep your existing package index, proxy and certificate settings.
+The installer uses its own Python environment and ignores pip configuration files. If you need a custom package index, proxy or certificate, set the corresponding pip environment variables when running the installer.
 
 ### Debian repositories (.deb package)
 
