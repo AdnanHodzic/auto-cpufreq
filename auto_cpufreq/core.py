@@ -826,22 +826,36 @@ def set_platform_profile(conf, profile):
         f"cpufreqctl status: {result.returncode})"
     )
 
+# Profiles whose last EPB write was rejected by the kernel/firmware, with the
+# value that was rejected. The daemon loops over the same profile every few
+# seconds, so retrying a write the kernel refuses only spams the journal.
+epb_rejected = {}
+
+
+def energy_perf_bias_supported():
+    return any(CPU_SYSFS_ROOT.glob("cpu[0-9]*/power/energy_perf_bias"))
+
+
 def set_energy_perf_bias(conf, profile):
     if (CPU_SYSFS_ROOT / "intel_pstate").exists() is False:
         print('Not setting EPB (not supported by system)')
         return
-    epp_path = CPU_SYSFS_ROOT / "cpu0/cpufreq/energy_performance_preference"
-    if intel_pstate_active() and epp_path.exists():
-        print("Not setting EPB (HWP active, superseded by EPP)")
+    if not energy_perf_bias_supported():
+        print('Not setting EPB (not supported by system)')
         return
     epb = "balance_performance" if profile == "charger" else "balance_power"
     if conf.has_option(profile, "energy_perf_bias"):
         epb = conf[profile]["energy_perf_bias"]
 
+    if epb_rejected.get(profile) == epb:
+        print(f'Not retrying EPB write to "{epb}" (rejected by the system earlier)')
+        return
+
     target = normalize_epb_target(epb)
     current = get_cpu_setting_state("power/energy_perf_bias")
 
     if target is not None and current == target:
+        epb_rejected.pop(profile, None)
         print(f'EPB already set to "{epb}" (no change)')
         return
 
@@ -849,8 +863,10 @@ def set_energy_perf_bias(conf, profile):
     current = get_cpu_setting_state("power/energy_perf_bias")
 
     if target is not None and current == target:
+        epb_rejected.pop(profile, None)
         print(f'Set EPB to "{epb}"')
     else:
+        epb_rejected[profile] = epb
         print(
             f'Failed to set EPB to "{epb}" '
             f'(current: "{format_epb_state(current)}", cpufreqctl status: {result.returncode})'
