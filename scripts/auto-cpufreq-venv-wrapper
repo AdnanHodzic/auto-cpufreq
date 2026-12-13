@@ -9,15 +9,71 @@ err_exit() {
   exit 1
 }
 
+# Updates must still work when the current venv or its Python interpreter
+# has been broken by an interrupted installation or distribution upgrade.
+case "${1:-}" in
+  --update|--update=*)
+    source_root=/opt/auto-cpufreq
+    updater="$source_root/source-update.py"
+    if [ -L /opt ] || [ ! -d "$source_root" ] || [ -L "$source_root" ] \
+      || [ ! -f "$updater" ] || [ -L "$updater" ]; then
+      err_exit "source updater is unavailable. See the source removal and installation instructions in the README."
+    fi
+    for path in /opt "$source_root" "$updater"; do
+      [ "$(stat -c '%u' "$path")" = 0 ] || err_exit "unsafe source updater ownership."
+      mode="$(stat -c '%a' "$path")"
+      mask=022
+      if [ "$path" = /opt ] && [ "$(stat -c '%g' "$path")" = 0 ]; then
+        mask=002
+      fi
+      (( (8#$mode & mask) == 0 )) || err_exit "unsafe source updater permissions."
+    done
+
+    # Recovery uses only distribution interpreters, not PATH or the broken venv.
+    while IFS= read -r system_python; do
+      [[ "$system_python" =~ ^/usr/bin/python3(\.[0-9]+)?$ ]] || continue
+      if "$system_python" -I -S -c 'import sys; sys.exit(not ((3, 9) <= sys.version_info[:2] < (4, 0)))' 2>/dev/null; then
+        exec "$system_python" -I -S "$updater" "$@"
+      fi
+    done < <(printf '%s\n' /usr/bin/python3; printf '%s\n' /usr/bin/python3.[0-9]* | sort -Vr)
+    err_exit "Python >= 3.9 and < 4.0 is required by the source updater."
+    ;;
+esac
+
 # A virtual environment does not need to be activated when its interpreter is
 # invoked explicitly. Keeping the paths explicit also prevents an accidental
 # fallback to the system Python when the virtual environment is incomplete.
-opt_path=/opt/auto-cpufreq/current
+opt_path="$(readlink -f /opt/auto-cpufreq/current)" || err_exit "source release unavailable. Run 'sudo auto-cpufreq --update' to repair it."
+[ "$(dirname "$opt_path")" = /opt/auto-cpufreq/releases ] || err_exit "invalid source release path."
 venv_bin_dir="$opt_path/venv/bin"
 venv_python="$venv_bin_dir/python"
 venv_entrypoint="$venv_bin_dir/auto-cpufreq"
 
-[ -x "$venv_python" ] || err_exit "virtual environment Python is unavailable. reinstall auto-cpufreq."
-[ -x "$venv_entrypoint" ] || err_exit "auto-cpufreq entry point is unavailable. reinstall auto-cpufreq."
+[ -x "$venv_python" ] || err_exit "virtual environment Python is unavailable. Run 'sudo auto-cpufreq --update' to repair it."
+[ -x "$venv_entrypoint" ] || err_exit "auto-cpufreq entry point is unavailable. Run 'sudo auto-cpufreq --update' to repair it."
 
-PYTHONPATH="$opt_path" "$venv_python" "$venv_entrypoint" "$@"
+# A distro upgrade may leave the symlink executable but change the Python
+# minor version and its site-packages directory. Do not fall back to a host
+# installation, even if system-site-packages makes one visible.
+if ! "$venv_python" -I - "$opt_path/venv" <<'PYRUNTIME'
+import importlib.util
+from pathlib import Path
+import sys
+
+venv = Path(sys.argv[1]).resolve()
+try:
+    spec = importlib.util.find_spec("auto_cpufreq.bin.auto_cpufreq")
+    valid = (
+        Path(sys.prefix).resolve() == venv
+        and spec is not None and spec.origin is not None
+        and Path(spec.origin).resolve().is_relative_to(venv)
+    )
+except (ImportError, OSError):
+    valid = False
+raise SystemExit(0 if valid else 1)
+PYRUNTIME
+then
+  err_exit "the virtual environment is unusable (possibly after a system Python update). Run 'sudo auto-cpufreq --update' to repair it."
+fi
+
+exec "$venv_python" -I "$venv_entrypoint" "$@"

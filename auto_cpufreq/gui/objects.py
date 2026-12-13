@@ -15,7 +15,7 @@ from auto_cpufreq.gui.desktop import open_containing_folder
 # Keep existing import path for downstream consumers while the implementation
 # lives next to the other view-specific GTK code.
 from auto_cpufreq.gui.monitor_view import MonitorModeView
-from auto_cpufreq.core import get_formatted_version, get_override, get_turbo_override
+from auto_cpufreq.core import get_formatted_version, get_override, get_turbo_override, is_source_installation
 from auto_cpufreq.globals import GITHUB, IS_INSTALLED_WITH_AUR, IS_INSTALLED_WITH_SNAP
 from auto_cpufreq.power_helper import bluetoothctl_exists
 
@@ -60,7 +60,7 @@ def _run_privileged_async(arguments, callback):
     def worker():
         try:
             result = run(
-                ["pkexec", "auto-cpufreq", *arguments],
+                ["pkexec", "/usr/local/bin/auto-cpufreq" if is_source_installation() else "auto-cpufreq", *arguments],
                 stdout=PIPE,
                 stderr=PIPE,
                 text=True,
@@ -194,13 +194,12 @@ class RadioButtonView(Gtk.Box):
 
     def set_selected(self):
         override = get_override()
-        match override:
-            case "powersave": self.powersave.set_active(True)
-            case "performance": self.performance.set_active(True)
-            case "default":
-                # because this is the default button, it does not trigger the callback when set by the app
-                self.default.set_active(True)
-                if self.set_by_app: self.set_by_app = False
+        if override == "powersave": self.powersave.set_active(True)
+        elif override == "performance": self.performance.set_active(True)
+        elif override == "default":
+            # because this is the default button, it does not trigger the callback when set by the app
+            self.default.set_active(True)
+            if self.set_by_app: self.set_by_app = False
 
 class CPUTurboOverride(Gtk.Box):
     def __init__(self):
@@ -256,13 +255,12 @@ class CPUTurboOverride(Gtk.Box):
 
     def set_selected(self):
         override = get_turbo_override()
-        match override:
-            case "never": self.never.set_active(True)
-            case "always": self.always.set_active(True)
-            case "auto":
-                # because this is the default button, it does not trigger the callback when set by the app
-                self.auto.set_active(True)
-                if self.set_by_app: self.set_by_app = False
+        if override == "never": self.never.set_active(True)
+        elif override == "always": self.always.set_active(True)
+        elif override == "auto":
+            # because this is the default button, it does not trigger the callback when set by the app
+            self.auto.set_active(True)
+            if self.set_by_app: self.set_by_app = False
 
 class BluetoothBootControl(Gtk.Box):
     def __init__(self, show_advanced_button=True):
@@ -347,12 +345,11 @@ class BluetoothBootControl(Gtk.Box):
 
     def set_selected(self):
         status = get_bluetooth_boot_status()
-        match status:
-            case "off": self.off_btn.set_active(True)
-            case "on" | _:
-                # because this is the default button, it does not trigger the callback when set by the app
-                self.on_btn.set_active(True)
-                if self.set_by_app: self.set_by_app = False
+        if status == "off": self.off_btn.set_active(True)
+        else:
+            # because this is the default button, it does not trigger the callback when set by the app
+            self.on_btn.set_active(True)
+            if self.set_by_app: self.set_by_app = False
 
 class DropDownMenu(Gtk.MenuButton):
     def __init__(self, parent):

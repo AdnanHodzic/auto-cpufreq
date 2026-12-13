@@ -16,7 +16,7 @@ from auto_cpufreq.gui.refresh_timer import GtkRefreshTimer
 from auto_cpufreq.gui.report_view import SystemReportView
 
 from auto_cpufreq.config.config import config
-from auto_cpufreq.core import check_for_update, daemon_is_running
+from auto_cpufreq.core import check_for_update, daemon_is_running, is_source_installation, run_source_updater
 from auto_cpufreq.globals import GITHUB, IS_INSTALLED_WITH_SNAP
 from auto_cpufreq.gui.desktop import open_containing_folder
 from auto_cpufreq.gui.monitor_view import MonitorModeView
@@ -534,12 +534,10 @@ class ToolWindow(Gtk.Window):
 
     def _run_update(self):
         try:
-            updater = run(
-                ["pkexec", "auto-cpufreq", "--update"],
-                input="y\n",
-                text=True,
-                stderr=PIPE,
-            )
+            if is_source_installation():
+                updater = run_source_updater("--update", privileged=True, input="y\n", text=True, stderr=PIPE)
+            else:
+                updater = run(["pkexec", "auto-cpufreq", "--update"], input="y\n", text=True, stderr=PIPE)
             error = None
         except OSError as exc:
             updater = None

@@ -25,6 +25,30 @@ jobs:
           python-version: 3.12
           cache: "poetry"
 
+      - name: Prepare source installation directories on the hosted runner
+        run: |
+          # The hosted image makes some system directories writable for tool setup.
+          # Keep valid root:root and Debian root:staff directory modes.
+          staff_gid="$(getent group staff | cut -d: -f3 || true)"
+          for dir in / /opt /usr /usr/local /usr/local/bin /usr/share /usr/share/pixmaps \
+                     /usr/share/polkit-1 /usr/share/polkit-1/actions /usr/share/applications; do
+            if [[ ! -e "$dir" && ! -L "$dir" ]]; then continue; fi
+            stat -c '%n: %F %U:%G %a' "$dir"
+            test -d "$dir" && test ! -L "$dir" || exit 1
+            if [[ "$(stat -c %u "$dir")" != 0 ]]; then
+              sudo chown root "$dir"
+            fi
+            gid="$(stat -c %g "$dir")"
+            mode="$(stat -c %a "$dir")"
+            if [[ "$gid" = 0 ]] || { [[ "$dir" = /usr/local || "$dir" = /usr/local/bin ]] &&
+              [[ -n "$staff_gid" && "$gid" = "$staff_gid" ]] &&
+              [[ "$mode" = 775 || "$mode" = 2775 ]]; }; then
+              (( (8#$mode & 002) == 0 )) || sudo chmod o-w "$dir"
+            elif (( (8#$mode & 022) != 0 )); then
+              sudo chmod go-w "$dir"
+            fi
+          done
+
       - name: "Install auto-cpufreq"
         run: sudo ./auto-cpufreq-installer --install
       
