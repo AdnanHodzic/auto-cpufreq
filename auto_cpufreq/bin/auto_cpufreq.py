@@ -264,7 +264,7 @@ def main(monitor, live, daemon, install, update, remove, force, turbo, config, s
                 try:
                     sys.exit(run_source_updater(*args).returncode)
                 except OSError as error:
-                    print(f"Source update failed: {error}. See the source installation recovery instructions in the README.")
+                    print(f"Source update failed: {error}. See the source removal and installation instructions in the README.")
                     sys.exit(1)
         elif remove:
             root_check()

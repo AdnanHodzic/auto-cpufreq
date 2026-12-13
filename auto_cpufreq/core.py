@@ -153,17 +153,24 @@ def run_source_updater(*args, privileged=False, **kwargs):
     python = sys.executable
     if privileged:
         # Recovery must not depend on either the public wrapper or the venv.
-        # Only fixed distro interpreters may be submitted to pkexec.
-        for python in ("/usr/bin/python3", "/usr/bin/python3.9"):
+        # Prefer the distro default, then other versioned distro interpreters.
+        # Never select a Python executable from the invoking user's PATH.
+        versioned = sorted(
+            (p for p in Path("/usr/bin").glob("python3.*") if p.name[8:].isascii() and p.name[8:].isdigit()),
+            key=lambda p: int(p.name[8:]), reverse=True,
+        )
+        for candidate in (Path("/usr/bin/python3"), *versioned):
+            python = str(candidate)
             try:
-                probe = run([python, "-I", "-S", "-c", "import sys; sys.exit(sys.version_info < (3, 9))"],
+                probe = run([python, "-I", "-S", "-c",
+                             "import sys; sys.exit(not ((3, 9) <= sys.version_info[:2] < (4, 0)))"],
                             capture_output=True, timeout=15)
             except (OSError, TimeoutExpired):
                 continue
             if probe.returncode == 0:
                 break
         else:
-            raise OSError("Python 3.9 or newer is required by the source updater.")
+            raise OSError("Python >= 3.9 and < 4.0 is required by the source updater.")
     command = [python, "-I", "-S", str(updater), *args]
     return run((["pkexec"] if privileged else []) + command, **kwargs)
 

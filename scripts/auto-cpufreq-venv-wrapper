@@ -17,7 +17,7 @@ case "${1:-}" in
     updater="$source_root/source-update.py"
     if [ -L /opt ] || [ ! -d "$source_root" ] || [ -L "$source_root" ] \
       || [ ! -f "$updater" ] || [ -L "$updater" ]; then
-      err_exit "source updater is unavailable. See the source installation recovery instructions in the README."
+      err_exit "source updater is unavailable. See the source removal and installation instructions in the README."
     fi
     for path in /opt "$source_root" "$updater"; do
       [ "$(stat -c '%u' "$path")" = 0 ] || err_exit "unsafe source updater ownership."
@@ -25,15 +25,14 @@ case "${1:-}" in
       (( (8#$mode & 022) == 0 )) || err_exit "unsafe source updater permissions."
     done
 
-    # EL8 uses a separate Python 3.9 stream. Other supported distributions
-    # provide an adequate system python3, including after a Python upgrade.
-    system_python=/usr/bin/python3
-    if ! "$system_python" -I -S -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
-      system_python=/usr/bin/python3.9
-      "$system_python" -I -S -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null \
-        || err_exit "Python 3.9 or newer is required by the source updater."
-    fi
-    exec "$system_python" -I -S "$updater" "$@"
+    # Recovery uses only distribution interpreters, not PATH or the broken venv.
+    while IFS= read -r system_python; do
+      [[ "$system_python" =~ ^/usr/bin/python3(\.[0-9]+)?$ ]] || continue
+      if "$system_python" -I -S -c 'import sys; sys.exit(not ((3, 9) <= sys.version_info[:2] < (4, 0)))' 2>/dev/null; then
+        exec "$system_python" -I -S "$updater" "$@"
+      fi
+    done < <(printf '%s\n' /usr/bin/python3; printf '%s\n' /usr/bin/python3.[0-9]* | sort -Vr)
+    err_exit "Python >= 3.9 and < 4.0 is required by the source updater."
     ;;
 esac
 

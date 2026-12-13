@@ -115,8 +115,36 @@ function enterprise_linux_major {
 function verify_python_version {
   "$1" -I - <<'PYVERSION'
 import sys
-raise SystemExit(0 if sys.version_info >= (3, 9) else 1)
+raise SystemExit(0 if (3, 9) <= sys.version_info[:2] < (4, 0) else 1)
 PYVERSION
+}
+
+# EL8's default Python is too old. Choose a complete versioned RPM suite
+# from the configured repositories rather than pinning a retired stream.
+function select_el8_python {
+  local names name minor
+  names="$("$RPM_PM" -q repoquery --qf '%{name}' 'python3*')" || {
+    echo "Error: Failed to query available Python RPM packages." >&2
+    return 1
+  }
+  names+=$'\n'"$(rpm -qa --qf '%{NAME}\n')" || return 1
+
+  while IFS=: read -r minor name; do
+    [ -n "$name" ] || continue
+    grep -Fxq -- "$name-devel" <<< "$names" || continue
+    grep -Fxq -- "$name-pip" <<< "$names" || continue
+    PYTHON_BIN="/usr/bin/python3.$minor"
+    RPM_PYTHON_PACKAGES=("$name" "$name-devel" "$name-pip")
+    return 0
+  done < <(
+    while IFS= read -r name; do
+      if [[ "$name" =~ ^python3\.?([1-9][0-9]*)$ ]] && (( BASH_REMATCH[1] >= 9 )); then
+        printf '%s:%s\n' "${BASH_REMATCH[1]}" "$name"
+      fi
+    done <<< "$names" | sort -u | sort -t: -k1,1nr
+  )
+  echo "Error: No compatible Python RPM suite with development headers and pip was found." >&2
+  return 1
 }
 
 function verify_gtk3_runtime {
@@ -1202,8 +1230,7 @@ function prepare_source_release {
       EL_MAJOR="$(enterprise_linux_major)"
       case "$EL_MAJOR" in
         8)
-          PYTHON_BIN="/usr/bin/python3.9"
-          RPM_PYTHON_PACKAGES=(python39 python39-devel python39-pip)
+          select_el8_python || return 1
           ;;
         9|10)
           RPM_PYTHON_PACKAGES=(python3 python3-devel python3-pip)
@@ -1269,7 +1296,7 @@ function prepare_source_release {
     return 1
   fi
   if ! verify_python_version "$PYTHON_BIN"; then
-    echo "Error: auto-cpufreq requires Python 3.9 or newer."
+    echo "Error: auto-cpufreq requires Python >= 3.9 and < 4.0."
     return 1
   fi
 

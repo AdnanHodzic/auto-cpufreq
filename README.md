@@ -83,7 +83,6 @@ Example of `auto-cpufreq --stats` CLI output (v3.2.0)
   - [Battery config](#battery-config)
   - [Ignoring power supplies](#ignoring-power-supplies)
 - [Troubleshooting](#troubleshooting)
-  - [Recovering an older source installation](#recovering-an-older-source-installation)
   - [AUR](#aur)
 - [Discussion](#discussion)
 - [Donate](#donate)
@@ -140,7 +139,7 @@ Only devices with an Intel, AMD, or ARM CPU are supported. This tool was develop
 
 The source installer automatically handles several major Linux distribution families, including Debian/Ubuntu (and derivatives such as Linux Mint), Fedora/RHEL, Arch-based distributions, openSUSE, Void Linux, and Solus. Other recognized derivatives can use the installation path of their declared base distribution.
 
-Source installation requires a distribution-provided Python 3.9 or newer. Enterprise Linux 8 uses its Python 3.9 stream; newer Enterprise Linux releases use the distribution's default Python 3.
+Source installation requires a distribution-provided Python >= 3.9 and < 4.0. Enterprise Linux 8 selects a compatible versioned Python package suite from the configured repositories; newer Enterprise Linux releases use the distribution's default Python 3.
 
 The installer automatically installs system dependencies and creates each source installation in a dedicated virtual environment under `/opt/auto-cpufreq/releases`. It verifies a new installation before atomically selecting it through `/opt/auto-cpufreq/current`; an incomplete installation does not replace the working one.
 
@@ -713,7 +712,7 @@ Make sure the chosen directory and its parent directories are secure and owned b
 
 If you're running a development version, use `sudo ./auto-cpufreq-installer --install` from the desired Git revision instead. If you've installed auto-cpufreq through a package manager, use that package manager to update it.
 
-If you're having trouble updating an older installation, see [Recovering an older source installation](#recovering-an-older-source-installation).
+If you're unable to update an older source installation, follow the [removal instructions](#remove---auto-cpufreq-daemon) below and reinstall auto-cpufreq.
 
 ### Remove - auto-cpufreq daemon
 
@@ -725,7 +724,7 @@ This does, in part, the equivalent of `systemctl stop auto-cpufreq && systemctl 
 
 Removing the daemon does not uninstall the source-installed CLI or GUI. To remove the complete source installation, run `sudo bash ./auto-cpufreq-installer --remove` from an auto-cpufreq source directory.
 
-Even if your Python virtual environment is broken (for example, after a system upgrade), you can still uninstall auto-cpufreq using the source installer. If you want to continue using auto-cpufreq, try updating it first with `sudo auto-cpufreq --update`.
+If your Python virtual environment is broken and the usual update command fails, download a release that includes source recovery support as described in the [source installation instructions](#auto-cpufreq-installer). From that source directory, run `sudo bash ./auto-cpufreq-installer --remove` followed by `sudo bash ./auto-cpufreq-installer --install`. To run auto-cpufreq as a daemon again, use `sudo auto-cpufreq --install`.
 
 Uninstalling auto-cpufreq keeps your configuration file and doesn't remove system dependencies.
 
@@ -936,37 +935,6 @@ peripheral = power_supply_name
 ```
 
 ## Troubleshooting
-
-### Recovering an older source installation
-
-If you're unable to update an older installation using `sudo auto-cpufreq --update` (for example, due to a `ModuleNotFoundError` or an error while removing the old daemon), you don't need to uninstall auto-cpufreq first.
-
-The following command automatically downloads and installs the latest stable release of auto-cpufreq. There's no need to manually download the source code or look up the latest version number.
-
-*Please note: this method is only intended for installations made using auto-cpufreq-installer when the usual update command fails.*
-
-```bash
-bash -c '
-set -e
-python=/usr/bin/python3
-[ -x "$python" ] || python=/usr/bin/python3.9
-tag=$("$python" -I -S -c "import json, urllib.request; print(json.load(urllib.request.urlopen(\"https://api.github.com/repos/AdnanHodzic/auto-cpufreq/releases/latest\", timeout=15))[\"tag_name\"])")
-[[ "$tag" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Invalid release tag." >&2; exit 1; }
-dir=$(mktemp -d)
-trap "rm -rf -- \"\$dir\"" EXIT
-git -C "$dir" init -q
-git -C "$dir" fetch --no-tags --depth=1 https://github.com/AdnanHodzic/auto-cpufreq.git "refs/tags/$tag:refs/tags/$tag"
-git -C "$dir" checkout -q --detach "refs/tags/$tag^{commit}"
-grep -qxF "# auto-cpufreq-update-version-v1" "$dir/auto-cpufreq-installer" || { echo "The latest release does not include recovery support." >&2; exit 1; }
-sudo env AUTO_CPUFREQ_UPDATE_VERSION="${tag#v}" bash "$dir/auto-cpufreq-installer" --install
-'
-```
-
-This method works even if the Python virtual environment from your previous installation is broken. The installer will also keep your previous daemon settings whenever possible.
-
-Make sure the latest stable release includes recovery support. If the installer can tell which version you have, it won't install an older release. If you're using a development or prerelease version, use the source installer instead.
-
-If the installer reports an unsafe directory, check the owner and permissions of the path shown in the error. If it reports conflicting files from another installation, check them before removing anything.
 
 **Q:** If after installing auto-cpufreq you're (still) experiencing:
 - high CPU temperatures
