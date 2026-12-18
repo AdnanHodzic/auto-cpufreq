@@ -451,10 +451,12 @@ def remove_daemon():
     return 0
 
 def gov_check():
-    for gov in AVAILABLE_GOVERNORS:
-        if gov not in ALL_GOVERNORS:
-            print("\n" + "-" * 18 + " Checking for necessary scaling governors " + "-" * 19 + "\n")
-            sys.exit("ERROR:\n\nCouldn't find any of the necessary scaling governors.\n")
+    # Extra governors the kernel offers (e.g. walt on some vendor kernels)
+    # are fine as long as at least one governor auto-cpufreq knows about
+    # is available. Only fail when none of them are.
+    if not any(gov in ALL_GOVERNORS for gov in AVAILABLE_GOVERNORS):
+        print("\n" + "-" * 18 + " Checking for necessary scaling governors " + "-" * 19 + "\n")
+        sys.exit("ERROR:\n\nCouldn't find any of the necessary scaling governors.\n")
 
 def root_check():
     if not os.geteuid() == 0:
