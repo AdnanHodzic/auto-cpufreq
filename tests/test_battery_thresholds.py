@@ -81,6 +81,55 @@ class BatteryThresholdTests(unittest.TestCase):
         self.assertIn("BAT0 stop threshold = 60", output.getvalue())
         self.assertNotIn("ERROR", output.getvalue())
 
+    def parsed_config(self, config):
+        device = shared.BatteryDevice()
+        output = io.StringIO()
+        with patch.object(device, "_get_config", return_value=config):
+            with contextlib.redirect_stdout(output):
+                parsed = device.get_parsed_config()
+        return parsed, output.getvalue()
+
+    def test_enable_thresholds_accepts_boolean_spellings(self):
+        # ConfigParser.getboolean accepts all of these elsewhere in the
+        # project, so enable_thresholds should not silently ignore them.
+        for value in ("true", "True", "TRUE", "yes", "1", "on"):
+            with self.subTest(value=value):
+                parsed, _ = self.parsed_config(
+                    {
+                        "enable_thresholds": value,
+                        "start_threshold": "20",
+                        "stop_threshold": "80",
+                    }
+                )
+                self.assertTrue(parsed["thresholds_enabled"])
+                self.assertEqual(parsed["start_threshold"], 20)
+                self.assertEqual(parsed["stop_threshold"], 80)
+
+    def test_enable_thresholds_false_spellings_stay_disabled(self):
+        for value in ("false", "False", "no", "0", "off"):
+            with self.subTest(value=value):
+                parsed, output = self.parsed_config(
+                    {
+                        "enable_thresholds": value,
+                        "start_threshold": "20",
+                        "stop_threshold": "80",
+                    }
+                )
+                self.assertFalse(parsed["thresholds_enabled"])
+                self.assertNotIn("ERROR", output)
+
+    def test_enable_thresholds_invalid_value_is_reported(self):
+        parsed, output = self.parsed_config(
+            {
+                "enable_thresholds": "ture",
+                "start_threshold": "20",
+                "stop_threshold": "80",
+            }
+        )
+        self.assertFalse(parsed["thresholds_enabled"])
+        self.assertIn("ERROR", output)
+        self.assertIn("enable_thresholds", output)
+
     def test_start_threshold_without_end_threshold_is_unsupported(self):
         start = self.attribute("charge_control_start_threshold", "0")
 

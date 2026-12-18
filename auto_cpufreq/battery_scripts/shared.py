@@ -85,8 +85,21 @@ class BatteryDevice:
             "ideapad_conservation_mode": None,
         }
 
-        if config.get("enable_thresholds") != "true":
+        # Accept the same boolean values ConfigParser.getboolean does
+        # elsewhere in the project, so True/yes/1/on are not silently
+        # ignored. Anything else is a typo worth reporting instead of
+        # quietly leaving the thresholds disabled.
+        enable_thresholds = config.get("enable_thresholds")
+        if enable_thresholds is not None:
+            enable_thresholds = str(enable_thresholds).strip().lower()
+        if enable_thresholds in ("0", "no", "false", "off", None):
             # Return early without further validation
+            return parsed_config
+        if enable_thresholds not in ("1", "yes", "true", "on"):
+            print(
+                "ERROR: enable_thresholds must be true or false, "
+                f"got: {config.get('enable_thresholds')}"
+            )
             return parsed_config
 
         try:
