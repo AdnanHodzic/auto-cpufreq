@@ -62,6 +62,7 @@ else:
     turbo_override_state    = Path("/opt/auto-cpufreq/turbo-override.pickle")
 
 last_applied_config_section = None
+_runtime_frequency_warnings = set()
 
 def file_stats():
     global auto_cpufreq_stats_file
@@ -632,6 +633,28 @@ def set_frequencies(power_supply):
         except ValueError:
             print(f"Invalid value for '{freq_type}': {raw_value}")
             exit(1)
+
+        # With turbo disabled the kernel may report the base clock as the
+        # current maximum. Keep the configured cap for the next cycle.
+        warning_key = (power_supply, freq_type)
+        if freq_type == "scaling_max_freq" and target > set_frequencies.max_limit:
+            warning = (warning_key, target, set_frequencies.max_limit)
+            if warning not in _runtime_frequency_warnings:
+                print(
+                    f"Requested {freq_type} {target} kHz exceeds the current "
+                    f"limit {set_frequencies.max_limit} kHz; clamping for now"
+                )
+                _runtime_frequency_warnings.difference_update(
+                    item for item in tuple(_runtime_frequency_warnings)
+                    if item[0] == warning_key
+                )
+                _runtime_frequency_warnings.add(warning)
+            target = set_frequencies.max_limit
+        else:
+            _runtime_frequency_warnings.difference_update(
+                item for item in tuple(_runtime_frequency_warnings)
+                if item[0] == warning_key
+            )
 
         if not set_frequencies.min_limit <= target <= set_frequencies.max_limit:
             print(
