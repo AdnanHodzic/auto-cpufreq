@@ -114,6 +114,21 @@ class SystemReport:
     platform_profile: PlatformProfileSnapshot = PlatformProfileSnapshot()
 
 
+
+def read_cpu_driver() -> str:
+    """Read the active CPUFreq driver, if the kernel exposes one."""
+    paths = [CPU_SYSFS_ROOT / "cpu0/cpufreq/scaling_driver"]
+    paths.extend(sorted(CPU_SYSFS_ROOT.glob("cpufreq/policy*/scaling_driver")))
+    for path in paths:
+        try:
+            driver = path.read_text().strip()
+        except OSError:
+            continue
+        if driver:
+            return driver
+    return "Unavailable"
+
+
 class SystemInfo:
     """
     Provides system information related to CPU, distribution, and performance metrics.
@@ -148,9 +163,7 @@ class SystemInfo:
         self.processor_model: str = (
             getoutput("grep -E 'model name' /proc/cpuinfo -m 1").split(":")[-1].strip()
         )
-        self.cpu_driver: str = getoutput(
-            "cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver"
-        ).strip()
+        self.cpu_driver: str = read_cpu_driver()
         self.kernel_version: str = platform.release()
 
     @staticmethod
